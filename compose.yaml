@@ -1,0 +1,27 @@
+services:
+  frontend:
+    image: node:24
+    working_dir: /workspace
+    volumes:
+      - ./frontend:/workspace
+    ports:
+      - "5173:5173"
+    command: sleep infinity
+
+  backend:
+    image: php:8.4-cli
+    working_dir: /workspace
+    volumes:
+      - ./backend:/workspace
+    ports:
+      - "8000:8000"
+    command: sleep infinity
+
+  ai-service:
+    image: python:3.13-slim
+    working_dir: /workspace
+    volumes:
+      - ./ai-service:/workspace
+    ports:
+      - "8001:8001"
+    command: sleep infinity
