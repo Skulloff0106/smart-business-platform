@@ -1,3 +1,4 @@
+
 services:
   frontend:
     image: node:24
@@ -9,7 +10,9 @@ services:
     command: sleep infinity
 
   backend:
-    image: php:8.4-cli
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
     working_dir: /workspace
     volumes:
       - ./backend:/workspace
@@ -25,3 +28,20 @@ services:
     ports:
       - "8001:8001"
     command: sleep infinity
+
+  mysql:
+    image: mysql:8.4
+    container_name: smart-business-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: RootPassword_ChangeMe123
+      MYSQL_DATABASE: smart_business
+      MYSQL_USER: smart_user
+      MYSQL_PASSWORD: SmartPassword_ChangeMe123
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+volumes:
+  mysql_data:
