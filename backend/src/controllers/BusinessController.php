@@ -1,4 +1,3 @@
-
 <?php
 
 require_once __DIR__ . '/../../config/database.php';
@@ -117,4 +116,39 @@ class BusinessController
             }
         }
     }
+public function show($businessId, $userId)
+{
+    $sql = "SELECT b.id, b.business_name, b.business_type,
+                   b.email, b.phone, b.gst_number, b.address,
+                   bu.role
+            FROM businesses b
+            INNER JOIN business_users bu
+                ON b.id = bu.business_id
+            WHERE b.id = :business_id
+              AND bu.user_id = :user_id";
+
+    $stmt = $this->conn->prepare($sql);
+
+    $stmt->execute([
+        ':business_id' => $businessId,
+        ':user_id' => $userId
+    ]);
+
+    $business = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!$business) {
+        http_response_code(404);
+
+        echo json_encode([
+            "success" => false,
+            "message" => "Business not found or access denied"
+        ]);
+        return;
+    }
+
+    echo json_encode([
+        "success" => true,
+        "business" => $business
+    ]);
+}
 }
