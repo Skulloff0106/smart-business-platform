@@ -1,0 +1,32 @@
+/* Design tokens. Dark theme can be added later by redefining these under [data-theme="dark"]. */
+:root {
+  --canvas: #F4F2EC;
+  --surface: #FFFFFF;
+  --ink: #1C2521;
+  --ink-2: #5A655F;
+  --ink-3: #7F8985;
+  --rule: #DDD8CC;
+  --sidebar: #17221E;
+  --sidebar-ink: #C9D6CF;
+  --sidebar-active: #26372F;
+  --accent: #0E6A5E;
+  --accent-hover: #0A554B;
+  --accent-soft: #E2EFEB;
+  --pos: #1E7A46;
+  --pos-soft: #E3F2E8;
+  --warn: #9A6200;
+  --warn-soft: #FBF1DC;
+  --neg: #B42318;
+  --neg-soft: #FBE7E5;
+
+  --radius: 4px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-head: "Source Serif 4", Georgia, serif;
+}
