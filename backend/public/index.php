@@ -7,13 +7,28 @@ $uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 
 if ($method === "GET" && $uri === "/api/health") {
 
-    http_response_code(200);
-
     echo json_encode([
         "success" => true,
         "message" => "Backend API is running",
         "status" => "healthy"
     ]);
+
+} elseif (
+    $method === "POST" &&
+    ($uri === "/api/register" || $uri === "/api/login" || $uri === "/api/logout")
+) {
+
+    require_once __DIR__ . '/../src/routes/auth.php';
+
+} elseif ($method === "GET" && $uri === "/api/profile") {
+
+    require_once __DIR__ . '/../src/middleware/AuthMiddleware.php';
+    require_once __DIR__ . '/../src/controllers/ProfileController.php';
+
+    $userId = AuthMiddleware::authenticate();
+
+    $profileController = new ProfileController();
+    $profileController->show($userId);
 
 } else {
 
