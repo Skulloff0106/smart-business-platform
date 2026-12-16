@@ -20,6 +20,10 @@ if ($method === "GET" && $uri === "/api/health") {
 
     require_once __DIR__ . '/../src/routes/auth.php';
 
+} elseif ($method === "POST" && $uri === "/api/businesses") {
+
+    require_once __DIR__ . '/../src/routes/business.php';
+
 } elseif ($method === "GET" && $uri === "/api/profile") {
 
     require_once __DIR__ . '/../src/middleware/AuthMiddleware.php';

@@ -1,0 +1,120 @@
+
+<?php
+
+require_once __DIR__ . '/../../config/database.php';
+
+class BusinessController
+{
+    private $conn;
+
+    public function __construct()
+    {
+        $database = new Database();
+        $this->conn = $database->connect();
+    }
+
+    public function register($userId)
+    {
+        $data = json_decode(file_get_contents("php://input"), true);
+
+        if (
+            !is_array($data) ||
+            empty($data['business_name']) ||
+            empty($data['business_type'])
+        ) {
+            http_response_code(400);
+
+            echo json_encode([
+                "success" => false,
+                "message" => "Business name and business type are required"
+            ]);
+            return;
+        }
+
+        $businessName = trim($data['business_name']);
+        $businessType = trim($data['business_type']);
+
+        if ($businessName === '' || $businessType === '') {
+            http_response_code(400);
+
+            echo json_encode([
+                "success" => false,
+                "message" => "Business name and business type cannot be empty"
+            ]);
+            return;
+        }
+
+        try {
+            $this->conn->beginTransaction();
+
+            $sql = "INSERT INTO businesses
+                    (business_name, business_type, email, phone, gst_number, address)
+                    VALUES
+                    (:business_name, :business_type, :email, :phone, :gst_number, :address)";
+
+            $stmt = $this->conn->prepare($sql);
+
+            $stmt->execute([
+                ':business_name' => $businessName,
+                ':business_type' => $businessType,
+                ':email' => $data['email'] ?? null,
+                ':phone' => $data['phone'] ?? null,
+                ':gst_number' => !empty($data['gst_number'])
+                    ? trim($data['gst_number'])
+                    : null,
+                ':address' => $data['address'] ?? null
+            ]);
+
+            $businessId = $this->conn->lastInsertId();
+
+            $sql = "INSERT INTO business_users
+                    (business_id, user_id, role)
+                    VALUES (:business_id, :user_id, 'Owner')";
+
+            $stmt = $this->conn->prepare($sql);
+
+            $stmt->execute([
+                ':business_id' => $businessId,
+                ':user_id' => $userId
+            ]);
+
+            $this->conn->commit();
+
+            http_response_code(201);
+
+            echo json_encode([
+                "success" => true,
+                "message" => "Business registered successfully",
+                "business" => [
+                    "id" => $businessId,
+                    "business_name" => $businessName,
+                    "business_type" => $businessType,
+                    "owner_user_id" => $userId,
+                    "role" => "Owner"
+                ]
+            ]);
+
+        } catch (PDOException $e) {
+
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
+
+            if ($e->getCode() == 23000) {
+                http_response_code(409);
+
+                echo json_encode([
+                    "success" => false,
+                    "message" => "Business details conflict with an existing record"
+                ]);
+            } else {
+                http_response_code(500);
+
+                echo json_encode([
+                    "success" => false,
+                    "message" => "Business registration failed"
+                ]);
+            }
+        }
+    }
+}
