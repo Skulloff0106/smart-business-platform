@@ -19,6 +19,21 @@ if ($method === 'POST' && $uri === '/api/businesses') {
     $businessController->index($userId);
 
 } elseif (
+    $method === 'PUT' &&
+    preg_match('#^/api/businesses/([0-9]+)$#', $uri, $matches)
+) {
+
+    $businessId = (int) $matches[1];
+
+    AuthMiddleware::requireBusinessRole(
+        $businessId,
+        $userId,
+        ['Owner']
+    );
+
+    $businessController->update($businessId);
+
+} elseif (
     $method === 'GET' &&
     preg_match('#^/api/businesses/([0-9]+)$#', $uri, $matches)
 ) {
