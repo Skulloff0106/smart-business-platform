@@ -151,4 +151,27 @@ public function show($businessId, $userId)
         "business" => $business
     ]);
 }
+
+    public function index($userId)
+    {
+        $sql = "SELECT b.id, b.business_name, b.business_type,
+                       b.email, b.phone, b.gst_number, b.address,
+                       bu.role
+                FROM businesses b
+                INNER JOIN business_users bu
+                    ON b.id = bu.business_id
+                WHERE bu.user_id = :user_id
+                ORDER BY b.id DESC";
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([':user_id' => $userId]);
+
+        $businesses = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        echo json_encode([
+            "success" => true,
+            "count" => count($businesses),
+            "businesses" => $businesses
+        ]);
+    }
 }

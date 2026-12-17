@@ -22,7 +22,10 @@ if ($method === "GET" && $uri === "/api/health") {
 
 } elseif (
     ($method === "POST" && $uri === "/api/businesses") ||
-    ($method === "GET" && preg_match('#^/api/businesses/[0-9]+$#', $uri))
+    ($method === "GET" && (
+        $uri === "/api/businesses" ||
+        preg_match('#^/api/businesses/[0-9]+$#', $uri)
+    ))
 ) {
 
     require_once __DIR__ . '/../src/routes/business.php';

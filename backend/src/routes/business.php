@@ -1,4 +1,3 @@
-
 <?php
 
 require_once __DIR__ . '/../controllers/BusinessController.php';
@@ -14,6 +13,10 @@ $businessController = new BusinessController();
 if ($method === 'POST' && $uri === '/api/businesses') {
 
     $businessController->register($userId);
+
+} elseif ($method === 'GET' && $uri === '/api/businesses') {
+
+    $businessController->index($userId);
 
 } elseif (
     $method === 'GET' &&
@@ -33,4 +36,3 @@ if ($method === 'POST' && $uri === '/api/businesses') {
         "message" => "Business route not found"
     ]);
 }
-
