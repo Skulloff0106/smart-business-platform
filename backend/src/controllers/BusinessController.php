@@ -174,4 +174,90 @@ public function show($businessId, $userId)
             "businesses" => $businesses
         ]);
     }
+    public function update($businessId)
+    {
+        $data = json_decode(file_get_contents("php://input"), true);
+
+        if (!is_array($data)) {
+            http_response_code(400);
+            echo json_encode([
+                "success" => false,
+                "message" => "Invalid request data"
+            ]);
+            return;
+        }
+
+        $allowedFields = [
+            'business_name',
+            'business_type',
+            'email',
+            'phone',
+            'gst_number',
+            'address'
+        ];
+
+        $updates = [];
+
+        foreach ($allowedFields as $field) {
+            if (array_key_exists($field, $data)) {
+                $updates[$field] = is_string($data[$field])
+                    ? trim($data[$field])
+                    : $data[$field];
+            }
+        }
+
+        if (empty($updates)) {
+            http_response_code(400);
+            echo json_encode([
+                "success" => false,
+                "message" => "No valid fields provided for update"
+            ]);
+            return;
+        }
+
+        if (
+            (isset($updates['business_name']) && $updates['business_name'] === '') ||
+            (isset($updates['business_type']) && $updates['business_type'] === '')
+        ) {
+            http_response_code(400);
+            echo json_encode([
+                "success" => false,
+                "message" => "Business name and type cannot be empty"
+            ]);
+            return;
+        }
+
+        $setClauses = [];
+
+        foreach (array_keys($updates) as $field) {
+            $setClauses[] = "$field = :$field";
+        }
+
+        $sql = "UPDATE businesses
+                SET " . implode(', ', $setClauses) . "
+                WHERE id = :business_id";
+
+        try {
+            $stmt = $this->conn->prepare($sql);
+
+            foreach ($updates as $field => $value) {
+                $stmt->bindValue(":$field", $value);
+            }
+
+            $stmt->bindValue(':business_id', $businessId, PDO::PARAM_INT);
+            $stmt->execute();
+
+            echo json_encode([
+                "success" => true,
+                "message" => "Business updated successfully"
+            ]);
+
+        } catch (PDOException $e) {
+            http_response_code(500);
+            echo json_encode([
+                "success" => false,
+                "message" => "Business update failed"
+            ]);
+        }
+    }
 }
