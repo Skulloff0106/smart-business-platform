@@ -1,4 +1,6 @@
 
+from .business_health import analyze_business_health
+from .business_recommendations import generate_business_recommendations
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from typing import List
@@ -149,3 +151,34 @@ def get_business_insights():
 
     except (ValueError, FileNotFoundError) as error:
         raise HTTPException(status_code=400, detail=str(error))
+# DAY 5 ENDPOINT
+
+
+@router.get("/recommendations/business")
+def get_business_recommendations():
+    try:
+        results = generate_business_recommendations()
+
+        return {
+            "status": "success",
+            "total_recommendations": results["total_recommendations"],
+            "recommendations": results["recommendations"]
+        }
+
+    except (ValueError, FileNotFoundError) as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    # DAY 5 BUSINESS HEALTH ENDPOINT
+
+@router.get("/analytics/business-health")
+def get_business_health():
+    try:
+        results = analyze_business_health()
+
+        return {
+            "status": "success",
+            "business_health": results
+        }
+
+    except (ValueError, FileNotFoundError) as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    
