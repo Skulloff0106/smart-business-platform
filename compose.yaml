@@ -25,9 +25,7 @@ services:
     working_dir: /workspace
     volumes:
       - ./ai-service:/workspace
-    ports:
-      - "8001:8001"
-    command: sleep infinity
+    command: python3 -m app.main
 
   mysql:
     image: mysql:8.4
