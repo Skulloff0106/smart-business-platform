@@ -4,7 +4,13 @@ from pydantic import BaseModel, Field
 from typing import List
 
 from .recommendations import generate_inventory_recommendations
+from .anomaly_detection import detect_sales_anomalies
 from .slow_moving import detect_slow_moving_products
+
+from .business_analytics import analyze_sales_trends
+from .expense_analysis import detect_expense_anomalies
+from .profit_analysis import identify_profitable_products
+from .business_insights import generate_business_insights
 
 
 router = APIRouter()
@@ -32,7 +38,6 @@ def health_check():
 
 @router.post("/inventory/restock")
 def inventory_restock(request: InventoryRequest):
-
     try:
         inventory_items = [
             item.model_dump()
@@ -52,15 +57,11 @@ def inventory_restock(request: InventoryRequest):
         }
 
     except (ValueError, FileNotFoundError) as error:
-        raise HTTPException(
-            status_code=400,
-            detail=str(error)
-        )
+        raise HTTPException(status_code=400, detail=str(error))
 
 
 @router.get("/anomalies")
 def get_sales_anomalies():
-
     try:
         results = detect_sales_anomalies()
 
@@ -71,13 +72,11 @@ def get_sales_anomalies():
         }
 
     except (ValueError, FileNotFoundError) as error:
-        raise HTTPException(
-            status_code=400,
-            detail=str(error)
-        )
+        raise HTTPException(status_code=400, detail=str(error))
+
+
 @router.get("/inventory/slow-moving")
 def get_slow_moving_products():
-
     try:
         results = detect_slow_moving_products()
 
@@ -88,7 +87,65 @@ def get_slow_moving_products():
         }
 
     except (ValueError, FileNotFoundError) as error:
-        raise HTTPException(
-            status_code=400,
-            detail=str(error)
-        )
+        raise HTTPException(status_code=400, detail=str(error))
+
+
+# DAY 4 ENDPOINTS
+
+
+@router.get("/analytics/sales-trends")
+def get_sales_trends():
+    try:
+        results = analyze_sales_trends()
+
+        return {
+            "status": "success",
+            "sales_analysis": results
+        }
+
+    except (ValueError, FileNotFoundError) as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+
+@router.get("/analytics/expense-anomalies")
+def get_expense_anomalies():
+    try:
+        results = detect_expense_anomalies()
+
+        return {
+            "status": "success",
+            "total_anomalies": len(results),
+            "anomalies": results
+        }
+
+    except (ValueError, FileNotFoundError) as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+
+@router.get("/analytics/profitable-products")
+def get_profitable_products():
+    try:
+        results = identify_profitable_products()
+
+        return {
+            "status": "success",
+            "total_products": len(results),
+            "products": results.to_dict(orient="records")
+        }
+
+    except (ValueError, FileNotFoundError) as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+
+@router.get("/analytics/business-insights")
+def get_business_insights():
+    try:
+        results = generate_business_insights()
+
+        return {
+            "status": "success",
+            "business_insights": results
+        }
+
+    except (ValueError, FileNotFoundError) as error:
+        raise HTTPException(status_code=400, detail=str(error))
