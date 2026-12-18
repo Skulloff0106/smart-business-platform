@@ -1,4 +1,5 @@
 
+from .business_assistant import answer_business_question
 from .business_health import analyze_business_health
 from .business_recommendations import generate_business_recommendations
 from fastapi import APIRouter, HTTPException
@@ -181,4 +182,19 @@ def get_business_health():
 
     except (ValueError, FileNotFoundError) as error:
         raise HTTPException(status_code=400, detail=str(error))
-    
+
+# DAY 6 BUSINESS ASSISTANT ENDPOINT
+
+class BusinessQuestion(BaseModel):
+    question: str
+
+
+@router.post("/assistant/query")
+def query_business_assistant(request: BusinessQuestion):
+    try:
+        results = answer_business_question(request.question)
+
+        return results
+
+    except (ValueError, FileNotFoundError) as error:
+        raise HTTPException(status_code=400, detail=str(error))
