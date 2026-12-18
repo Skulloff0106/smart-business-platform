@@ -86,6 +86,20 @@ if ($method === "GET" && $uri === "/api/health") {
 
     require_once __DIR__ . '/../src/routes/expense.php';
 
+} elseif (
+    preg_match("#^/api/businesses/[0-9]+/analytics/(products|inventory|forecast)$#", $uri) &&
+    $method === "GET"
+) {
+
+    require_once __DIR__ . '/../src/routes/analytics.php';
+
+} elseif (
+    preg_match("#^/api/businesses/[0-9]+/reports/(sales|financial-summary)$#", $uri) &&
+    $method === "GET"
+) {
+
+    require_once __DIR__ . '/../src/routes/report.php';
+
 } else {
 
     http_response_code(404);
