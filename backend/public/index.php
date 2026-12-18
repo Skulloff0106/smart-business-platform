@@ -20,7 +20,21 @@ if ($method === "GET" && $uri === "/api/health") {
 
     require_once __DIR__ . '/../src/routes/auth.php';
 
-} elseif ($method === "GET" && $uri === "/api/profile") {
+} elseif (
+    ($method === "POST" && $uri === "/api/businesses") ||
+    ($method === "PUT" && preg_match('#^/api/businesses/[0-9]+$#', $uri)) ||
+    ($method === "GET" && (
+        $uri === "/api/businesses" ||
+        preg_match('#^/api/businesses/[0-9]+$#', $uri)
+    ))
+) {
+
+    require_once __DIR__ . '/../src/routes/business.php';
+
+} elseif (
+    $method === "GET" &&
+    $uri === "/api/profile"
+) {
 
     require_once __DIR__ . '/../src/middleware/AuthMiddleware.php';
     require_once __DIR__ . '/../src/controllers/ProfileController.php';
@@ -29,6 +43,27 @@ if ($method === "GET" && $uri === "/api/health") {
 
     $profileController = new ProfileController();
     $profileController->show($userId);
+
+} elseif (
+    preg_match('#^/api/businesses/[0-9]+/products(?:/[0-9]+)?$#', $uri) &&
+    in_array($method, ["GET", "POST", "PUT", "DELETE"], true)
+) {
+
+    require_once __DIR__ . '/../src/routes/product.php';
+
+} elseif (
+    preg_match('#^/api/businesses/[0-9]+/suppliers(?:/[0-9]+)?$#', $uri) &&
+    in_array($method, ["GET", "POST", "PUT", "DELETE"], true)
+) {
+
+    require_once __DIR__ . '/../src/routes/supplier.php';
+
+} elseif (
+    preg_match('#^/api/businesses/[0-9]+/stock(?:/(?:in|out|movements))?$#', $uri) &&
+    in_array($method, ["GET", "POST"], true)
+) {
+
+    require_once __DIR__ . '/../src/routes/stock.php';
 
 } else {
 
