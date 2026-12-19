@@ -249,4 +249,4 @@ docker compose up -d --build
 
 Developed collaboratively by a team of three.
 
-**Repository:** https://github.com/bookmyticket2009-web/smart-business-platform
+**Repository:** https://github.com/Skulloff0106/smart-business-platform
