@@ -4,8 +4,9 @@ import Panel from '../../components/ui/Panel.jsx';
 import DataTable from '../../components/ui/DataTable.jsx';
 import { AsyncBoundary } from '../../components/ui/States.jsx';
 import { useAsync } from '../../lib/useAsync.js';
-import { getReports } from '../../api/services.js';
+import { getReports, exportSalesCsv } from '../../api/services.js';
 import { money, number } from '../../lib/format.js';
+import { useAuth } from '../../auth/AuthContext.jsx';
 
 const PERIODS = [
   { id: 'daily', label: 'Daily (last 7 days)' },
@@ -14,7 +15,22 @@ const PERIODS = [
 ];
 
 export default function ReportsPage() {
+  const { user } = useAuth();
   const [period, setPeriod] = useState('monthly');
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
+
+  const handleExport = async () => {
+    setExporting(true);
+    setExportError('');
+    try {
+      await exportSalesCsv(user?.businessId);
+    } catch (error) {
+      setExportError(error.message || 'CSV export failed.');
+    } finally {
+      setExporting(false);
+    }
+  };
   const state = useAsync(() => getReports(period), [period]);
 
   const columns = [
@@ -38,12 +54,13 @@ export default function ReportsPage() {
                 {PERIODS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
               </select>
             </label>
-            <button className="btn" disabled title="Export needs a backend endpoint that is not agreed yet">
-              Export CSV
+            <button className="btn" onClick={handleExport} disabled={exporting}>
+              {exporting ? 'Exporting...' : 'Export CSV'}
             </button>
           </>
         }
       />
+      {exportError && <p role="alert">{exportError}</p>}
       <Panel title="Summary">
         <AsyncBoundary status={state.status} error={state.error} onRetry={state.reload}>
           <DataTable columns={columns} rows={state.data ?? []} rowKey="period" />
