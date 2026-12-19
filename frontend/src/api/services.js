@@ -60,3 +60,28 @@ export const getPredictions = () => run(() => mock.predictions, () => aiGet('pre
 export const getRecommendations = () => run(() => mock.recommendations, () => aiGet('recommendations'));
 export const askAssistant = (question) =>
   run(() => mock.assistantAnswer(question), () => aiPost('assistant', { question }));
+
+// Export sales report as CSV from the PHP backend.
+export const exportSalesCsv = async (businessId) => {
+  if (config.useMocks) {
+    throw new Error('CSV export requires the backend API.');
+  }
+
+  if (!businessId) {
+    throw new Error('Business ID is missing.');
+  }
+
+  const response = await api.get(
+    `/businesses/${businessId}/reports/sales/export`,
+    { responseType: 'blob' },
+  );
+
+  const url = window.URL.createObjectURL(response.data);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'sales-report.csv';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+};
