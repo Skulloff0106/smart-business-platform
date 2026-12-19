@@ -621,4 +621,111 @@ class ReportController
             ]);
         }
     }
+
+    /**
+     * Export sales report as a downloadable CSV file.
+     */
+    public function exportSalesCsv(int $businessId): void
+    {
+        try {
+            [$startDate, $endDate] = $this->getDateFilters();
+
+            [$conditions, $params] = $this->getDateConditions(
+                'i.invoice_date',
+                $startDate,
+                $endDate
+            );
+
+            $where = 'i.business_id = ? AND i.status != ?';
+            $queryParams = [$businessId, 'VOID'];
+
+            if (!empty($conditions)) {
+                $where .= ' AND ' . implode(' AND ', $conditions);
+                $queryParams = array_merge($queryParams, $params);
+            }
+
+            $sql = "
+                SELECT
+                    i.invoice_number,
+                    i.invoice_date,
+                    c.customer_name,
+                    i.subtotal,
+                    i.total_amount,
+                    i.amount_paid,
+                    i.status,
+                    COALESCE(p.payment_total, 0) AS payments_received,
+                    COALESCE(r.return_total, 0) AS returns_amount
+                FROM invoices i
+                LEFT JOIN customers c
+                    ON c.business_id = i.business_id
+                    AND c.id = i.customer_id
+                LEFT JOIN (
+                    SELECT business_id, invoice_id, SUM(amount) AS payment_total
+                    FROM invoice_payments
+                    GROUP BY business_id, invoice_id
+                ) p
+                    ON p.business_id = i.business_id
+                    AND p.invoice_id = i.id
+                LEFT JOIN (
+                    SELECT business_id, invoice_id, SUM(refund_amount) AS return_total
+                    FROM sales_returns
+                    GROUP BY business_id, invoice_id
+                ) r
+                    ON r.business_id = i.business_id
+                    AND r.invoice_id = i.id
+                WHERE $where
+                ORDER BY i.invoice_date DESC
+            ";
+
+            $stmt = $this->conn->prepare($sql);
+            $stmt->execute($queryParams);
+
+            header('Content-Type: text/csv; charset=UTF-8');
+            header('Content-Disposition: attachment; filename="sales-report.csv"');
+            header('Cache-Control: no-store');
+
+            $output = fopen('php://output', 'w');
+            fwrite($output, "\xEF\xBB\xBF");
+
+            fputcsv($output, [
+                'Invoice Number',
+                'Invoice Date',
+                'Customer',
+                'Subtotal',
+                'Total Amount',
+                'Amount Paid',
+                'Status',
+                'Payments Received',
+                'Returns Amount'
+            ]);
+
+            while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+                foreach (['invoice_number', 'customer_name', 'status'] as $field) {
+                    $value = (string) ($row[$field] ?? '');
+                    if (preg_match('/^[=+\-@\t\r]/', $value)) {
+                        $row[$field] = "'" . $value;
+                    }
+                }
+
+                fputcsv($output, array_values($row));
+            }
+
+            fclose($output);
+        } catch (InvalidArgumentException $e) {
+            http_response_code(400);
+            header('Content-Type: application/json');
+            echo json_encode([
+                'success' => false,
+                'message' => $e->getMessage()
+            ]);
+        } catch (Throwable $e) {
+            error_log($e->getMessage());
+            http_response_code(500);
+            header('Content-Type: application/json');
+            echo json_encode([
+                'success' => false,
+                'message' => 'Unable to export sales report'
+            ]);
+        }
+    }
 }

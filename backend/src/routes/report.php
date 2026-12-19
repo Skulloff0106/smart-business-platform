@@ -19,7 +19,7 @@ if ($method !== 'GET') {
 
 if (
     preg_match(
-        '#^/api/businesses/([0-9]+)/reports/(sales|financial-summary)$#',
+        '#^/api/businesses/([0-9]+)/reports/(sales|financial-summary|sales/export)$#',
         $uri,
         $matches
     )
@@ -35,7 +35,9 @@ if (
 
     $reportController = new ReportController();
 
-    if ($reportType === 'sales') {
+    if ($reportType === 'sales/export') {
+        $reportController->exportSalesCsv($businessId);
+    } elseif ($reportType === 'sales') {
         $reportController->sales($businessId);
     } else {
         $reportController->financialSummary($businessId);
