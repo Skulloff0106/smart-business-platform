@@ -116,7 +116,7 @@ if ($method === "GET" && $uri === "/api/health") {
     require_once __DIR__ . '/../src/routes/analytics.php';
 
 } elseif (
-    preg_match("#^/api/businesses/[0-9]+/reports/(sales|financial-summary)$#", $uri) &&
+    preg_match("#^/api/businesses/[0-9]+/reports/(sales|financial-summary|sales/export)$#", $uri) &&
     $method === "GET"
 ) {
 

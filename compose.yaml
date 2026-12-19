@@ -18,7 +18,7 @@ services:
       - ./backend:/workspace
     ports:
       - "8000:8000"
-    command: sleep infinity
+    command: php -S 0.0.0.0:8000 -t public public/index.php
 
   ai-service:
     image: python:3.13-slim
