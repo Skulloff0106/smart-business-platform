@@ -35,18 +35,12 @@ export function AuthProvider({ children }) {
   };
 
   const setBusiness = (business) => {
-    persist({ ...user, businessId: business.id, businessName: business.name, businessType: business.type, role: business.role ?? 'Owner' });
+    persist({ ...user, businessId: business.id, businessName: business.name, businessType: business.type });
   };
 
-  const logout = async () => {
-    try {
-      if (localStorage.getItem('sbp_token')) {
-        await services.logout();
-      }
-    } finally {
-      localStorage.removeItem('sbp_token');
-      persist(null);
-    }
+  const logout = () => {
+    localStorage.removeItem('sbp_token');
+    persist(null);
   };
 
   return (

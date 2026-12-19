@@ -216,3 +216,4 @@ export function assistantAnswer(question) {
   }
   return 'Demo mode can answer questions about profit, expenses and stock. Connect the AI service for open questions.';
 }
+

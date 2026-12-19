@@ -78,7 +78,7 @@ export default function InventoryPage() {
               <label className="field"><span>Opening stock</span>
                 <input type="number" min="0" value={form.stock} onChange={set('stock')} /></label>
               <label className="field"><span>Reorder at</span>
-                <input type="number" min="0" step="1" value={form.reorderLevel} onChange={set('reorderLevel')} /></label>
+                <input type="number" min="0" value={form.reorderLevel} onChange={set('reorderLevel')} /></label>
             </div>
             <div className="row">
               <label className="field"><span>Unit cost (₹)</span>
