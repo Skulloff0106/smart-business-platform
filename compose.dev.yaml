@@ -48,7 +48,7 @@ services:
     working_dir: /workspace
     volumes:
       - ./ai-service:/workspace
-    command: sh -lc "pip install --no-cache-dir -r requirements.txt && uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload"
+    command: python3 -m app.main
     ports:
       - "8001:8001"
     healthcheck:
