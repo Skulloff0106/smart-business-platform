@@ -48,7 +48,7 @@ export const login = (email, password) =>
           id: response.user.id,
           name: response.user.name,
           email: response.user.email,
-          role: business?.role ?? null,
+          role: business?.role ? String(business.role).toLowerCase() : null,
           businessId: business?.id ?? null,
           businessName: business?.business_name ?? null,
           businessType: business?.business_type ?? null,
@@ -87,7 +87,17 @@ export const createBusiness = (form) =>
     },
   );
 
-export const getDashboard = () => run(() => mock.dashboard(), () => get('dashboard'));
+export const getDashboard = () =>
+  run(
+    () => mock.dashboard(),
+    async () => {
+      const user = JSON.parse(localStorage.getItem('sbp_user') || 'null');
+      if (!user?.businessId) throw new Error('Business ID is missing.');
+
+      const response = await api.get(`/businesses/${user.businessId}/dashboard`);
+      return response.data;
+    },
+  );
 export const getProducts = () => run(() => mock.products, () => get('products'));
 export const createProduct = (p) => run(() => mock.addProduct(p), () => post('createProduct', p));
 export const getInvoices = () => run(() => mock.invoices, () => get('invoices'));
