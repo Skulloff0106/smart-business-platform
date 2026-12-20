@@ -20,5 +20,6 @@ const ROLE_FEATURES = {
 };
 
 export function canAccess(role, feature) {
-  return (ROLE_FEATURES[role] ?? []).includes(feature);
+  const normalizedRole = String(role ?? '').trim().toLowerCase();
+  return (ROLE_FEATURES[normalizedRole] ?? []).includes(feature);
 }
