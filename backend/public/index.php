@@ -65,6 +65,48 @@ if ($method === "GET" && $uri === "/api/health") {
 
     require_once __DIR__ . '/../src/routes/stock.php';
 
+} elseif (
+    preg_match('#^/api/businesses/[0-9]+/customers(?:/[0-9]+)?$#', $uri) &&
+    in_array($method, ["GET", "POST", "PUT", "DELETE"], true)
+) {
+
+    require_once __DIR__ . '/../src/routes/customer.php';
+
+} elseif (
+    preg_match('#^/api/businesses/[0-9]+/invoices(?:/[0-9]+(?:/(?:payments|returns))?)?$#', $uri) &&
+    in_array($method, ["GET", "POST"], true)
+) {
+
+    require_once __DIR__ . '/../src/routes/invoice.php';
+
+} elseif (
+    preg_match('#^/api/businesses/[0-9]+/expenses(?:/[0-9]+)?$#', $uri) &&
+    in_array($method, ["GET", "POST", "PUT", "DELETE"], true)
+) {
+
+    require_once __DIR__ . '/../src/routes/expense.php';
+
+} elseif (
+    preg_match("#^/api/businesses/[0-9]+/analytics/(products|inventory|forecast)$#", $uri) &&
+    $method === "GET"
+) {
+
+    require_once __DIR__ . '/../src/routes/analytics.php';
+
+} elseif (
+    preg_match("#^/api/businesses/[0-9]+/dashboard$#", $uri) &&
+    $method === "GET"
+) {
+
+    require_once __DIR__ . '/../src/routes/dashboard.php';
+
+} elseif (
+    preg_match("#^/api/businesses/[0-9]+/reports/(sales|financial-summary|sales/export)$#", $uri) &&
+    $method === "GET"
+) {
+
+    require_once __DIR__ . '/../src/routes/report.php';
+
 } else {
 
     http_response_code(404);
