@@ -1,10 +1,10 @@
-// Endpoint paths are filled in ONLY after Members 2 and 3 agree them in docs/api-contract.md.
-// null means "not agreed yet". Real-API mode throws a clear error for these.
-// Do not guess paths here.
+// Confirmed backend API endpoints
 export const endpoints = {
-  login: null,
-  register: null,
-  createBusiness: null,
+  login: '/login',
+  register: '/register',
+  createBusiness: '/businesses',
+
+  // Backend endpoints not implemented or not yet integrated
   dashboard: null,
   products: null,
   createProduct: null,
