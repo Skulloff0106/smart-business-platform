@@ -1,7 +1,7 @@
 <?php
 
-require_once __DIR__ . '/../controllers/ProductController.php';
-require_once __DIR__ . '/../middleware/AuthMiddleware.php';
+require_once __DIR__ . '/../Controllers/ProductController.php';
+require_once __DIR__ . '/../Middleware/AuthMiddleware.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
 $uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);

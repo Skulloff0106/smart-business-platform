@@ -58,8 +58,8 @@ if ($method === "GET" && $uri === "/api/health") {
     $uri === "/api/profile"
 ) {
 
-    require_once __DIR__ . '/../src/middleware/AuthMiddleware.php';
-    require_once __DIR__ . '/../src/controllers/ProfileController.php';
+    require_once __DIR__ . '/../src/Middleware/AuthMiddleware.php';
+    require_once __DIR__ . '/../src/Controllers/ProfileController.php';
 
     $userId = AuthMiddleware::authenticate();
 

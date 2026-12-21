@@ -6,11 +6,13 @@ class AuthMiddleware
 {
     public static function authenticate()
     {
-        $headers = getallheaders();
+        $headers = function_exists('getallheaders')
+            ? getallheaders()
+            : [];
 
         $authHeader = $headers['Authorization']
             ?? $headers['authorization']
-            ?? '';
+            ?? ($_SERVER['HTTP_AUTHORIZATION'] ?? '');
 
         if (!preg_match('/^Bearer\s+(\S+)$/i', $authHeader, $matches)) {
             http_response_code(401);
@@ -32,10 +34,9 @@ class AuthMiddleware
         $sql = "SELECT user_id
                 FROM personal_access_tokens
                 WHERE token_hash = :token_hash
-                AND expires_at > NOW()";
+                  AND expires_at > NOW()";
 
         $stmt = $conn->prepare($sql);
-
         $stmt->execute([
             ':token_hash' => $tokenHash
         ]);
@@ -56,17 +57,22 @@ class AuthMiddleware
         return $tokenRecord['user_id'];
     }
 
-    public static function requireBusinessRole($businessId, $userId, $allowedRoles)
-    {
+    public static function requireBusinessRole(
+        $businessId,
+        $userId,
+        $allowedRoles
+    ) {
         $database = new Database();
         $conn = $database->connect();
 
         $sql = "SELECT role
                 FROM business_users
                 WHERE business_id = :business_id
-                  AND user_id = :user_id";
+                  AND user_id = :user_id
+                LIMIT 1";
 
         $stmt = $conn->prepare($sql);
+
         $stmt->execute([
             ':business_id' => $businessId,
             ':user_id' => $userId
@@ -76,22 +82,35 @@ class AuthMiddleware
 
         if (!$membership) {
             http_response_code(403);
+
             echo json_encode([
                 "success" => false,
                 "message" => "You do not have access to this business"
             ]);
+
             exit;
         }
 
-        if (!in_array($membership['role'], $allowedRoles, true)) {
+        $actualRole = strtolower(trim((string) $membership['role']));
+
+        $normalizedAllowedRoles = array_map(
+            static function ($role) {
+                return strtolower(trim((string) $role));
+            },
+            $allowedRoles
+        );
+
+        if (!in_array($actualRole, $normalizedAllowedRoles, true)) {
             http_response_code(403);
+
             echo json_encode([
                 "success" => false,
                 "message" => "Insufficient permissions"
             ]);
+
             exit;
         }
 
-        return $membership['role'];
+        return $actualRole;
     }
 }
