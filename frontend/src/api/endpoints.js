@@ -1,21 +1,13 @@
-// Confirmed backend API endpoints
+// API paths are business-scoped where required. Keep this list aligned with backend/public/index.php.
 export const endpoints = {
   login: '/login',
   register: '/register',
+  logout: '/logout',
+  businesses: '/businesses',
   createBusiness: '/businesses',
+};
 
-  // Backend endpoints not implemented or not yet integrated
-  dashboard: null,
-  products: null,
-  createProduct: null,
-  invoices: null,
-  createInvoice: null,
-  expenses: null,
-  createExpense: null,
-  attendance: null,
-  checkIn: null,
-  reports: null,
-  predictions: null,
-  recommendations: null,
-  assistant: null,
+export const businessPath = (businessId, resource = '') => {
+  if (!businessId) throw new Error('Select or create a business before using this feature.');
+  return `/businesses/${encodeURIComponent(businessId)}${resource ? `/${resource}` : ''}`;
 };

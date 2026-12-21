@@ -1,161 +1,440 @@
 
 import { api, aiApi } from './client.js';
-import { endpoints } from './endpoints.js';
+import { endpoints, businessPath } from './endpoints.js';
 import { config } from '../config/env.js';
 import * as mock from '../mocks/data.js';
 
-const delay = (ms = 350) => new Promise((r) => setTimeout(r, ms));
+const delay = (ms = 250) =>
+  new Promise((resolve) => setTimeout(resolve, ms));
 
-async function run(mockFn, realFn) {
-  if (config.useMocks) {
-    await delay();
-    return mockFn();
+const run = (mockFn, realFn) =>
+  config.useMocks ? delay().then(mockFn) : realFn();
+
+const businessId = () => {
+  try {
+    return JSON.parse(
+      localStorage.getItem('sbp_user') || 'null'
+    )?.businessId ?? null;
+  } catch {
+    return null;
   }
-  return realFn();
-}
+};
 
-function path(name) {
-  const p = endpoints[name];
-  if (!p) {
+const normalizeResponse = (data) => {
+  if (typeof data !== 'string') return data;
+
+  const start = data.indexOf('{');
+  const end = data.lastIndexOf('}');
+
+  if (start === -1 || end === -1 || end < start) {
     throw new Error(
-      `The "${name}" endpoint is not agreed yet (see docs/API_CONTRACT.md). Set VITE_USE_MOCKS=true to use demo data.`,
+      'Server returned an invalid response. Check PHP backend logs.'
     );
   }
-  return p;
-}
 
-const get = (name, params) => api.get(path(name), { params }).then((r) => r.data);
-const post = (name, body) => api.post(path(name), body).then((r) => r.data);
-const aiGet = (name) => aiApi.get(path(name)).then((r) => r.data);
-const aiPost = (name, body) => aiApi.post(path(name), body).then((r) => r.data);
+  try {
+    return JSON.parse(data.substring(start, end + 1));
+  } catch {
+    throw new Error(
+      'Server returned invalid JSON. Check PHP backend logs.'
+    );
+  }
+};
 
-export const login = (email, password) =>
-  run(
-    () => mock.mockLogin(email),
-    async () => {
-      const response = await post('login', { email, password });
-      const token = response.access_token;
+const get = (path, params) =>
+  api.get(path, { params }).then((response) =>
+    normalizeResponse(response.data)
+  );
 
-      if (!token) {
-        throw new Error('Login response did not contain an access token.');
-      }
+const post = (path, body) =>
+  api.post(path, body).then((response) =>
+    normalizeResponse(response.data)
+  );
 
-      const businessResponse = await api.get('/businesses', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+const unwrap = (data, key) => data?.[key] ?? [];
 
-      const businesses = businessResponse.data.businesses ?? [];
-      const business = businesses[0];
+export const login = (email, password) => run(
+  () => mock.mockLogin(email),
+  async () => {
+    const response = await post(endpoints.login, {
+      email,
+      password,
+    });
 
-      return {
-        token,
-        user: {
-          id: response.user.id,
-          name: response.user.name,
-          email: response.user.email,
-          role: business?.role
-            ? String(business.role).toLowerCase()
-            : null,
-          businessId: business?.id ?? null,
-          businessName: business?.business_name ?? null,
-          businessType: business?.business_type ?? null,
+    if (!response?.access_token || !response?.user) {
+      throw new Error(
+        'Login response is missing its access token or user.'
+      );
+    }
+
+    const businessResponse = await api.get(
+      endpoints.businesses,
+      {
+        headers: {
+          Authorization: `Bearer ${response.access_token}`,
         },
-      };
-    },
-  );
+      }
+    );
 
-export const register = (form) =>
-  run(
-    () => mock.mockRegister(form),
-    async () => {
-      await post('register', form);
-      return login(form.email, form.password);
-    },
-  );
+    const businessData = normalizeResponse(businessResponse.data);
+    const businesses = Array.isArray(businessData?.businesses)
+      ? businessData.businesses
+      : [];
 
-export const createBusiness = (form) =>
-  run(
-    () => mock.mockCreateBusiness(form),
-    async () => {
-      const response = await post('createBusiness', {
-        business_name: form.name,
-        business_type: form.type,
-        currency: form.currency ?? 'INR',
-      });
+    const business = businesses[0] ?? null;
 
-      const business = response.business;
+    return {
+      token: response.access_token,
+      user: {
+        ...response.user,
+        role: business?.role
+          ? String(business.role).trim().toLowerCase()
+          : null,
+        businessId: business?.id ?? null,
+        businessName: business?.business_name ?? null,
+        businessType: business?.business_type ?? null,
+      },
+    };
+  }
+);
+
+export const register = (form) => run(
+  () => mock.mockRegister(form),
+  async () => {
+    const response = await post(endpoints.register, form);
+
+    if (!response?.access_token || !response?.user) {
+      throw new Error(
+        'Registration response is missing its access token or user.'
+      );
+    }
+
+    return {
+      token: response.access_token,
+      user: {
+        ...response.user,
+        role: null,
+        businessId: null,
+        businessName: null,
+        businessType: null,
+      },
+    };
+  }
+);
+
+export const logout = () => run(
+  () => ({ success: true }),
+  () => post(endpoints.logout, {})
+);
+
+export const createBusiness = (form) => run(
+  () => mock.mockCreateBusiness(form),
+  async () => {
+    const response = await post(endpoints.createBusiness, {
+      business_name: form.name,
+      business_type: form.type,
+      currency: form.currency ?? 'INR',
+    });
+
+    const created = response?.business;
+
+    if (!created?.id) {
+      throw new Error(
+        response?.message ?? 'Business creation failed.'
+      );
+    }
+
+    // Fetch the actual membership created by the backend.
+    const membershipResponse = await get(endpoints.businesses);
+
+    const businesses = Array.isArray(membershipResponse?.businesses)
+      ? membershipResponse.businesses
+      : [];
+
+    const membership = businesses.find(
+      (item) => String(item.id) === String(created.id)
+    );
+
+    if (!membership) {
+      throw new Error(
+        'Business was created, but your user membership was not found.'
+      );
+    }
+
+    const role = String(membership.role ?? '')
+      .trim()
+      .toLowerCase();
+
+    if (role !== 'owner') {
+      throw new Error(
+        `Business membership returned role "${role || 'missing'}" instead of "owner".`
+      );
+    }
+
+    return {
+      id: membership.id,
+      name: membership.business_name,
+      type: membership.business_type,
+      role,
+    };
+  }
+);
+
+export const getDashboard = () => run(
+  () => mock.dashboard(),
+  () => get(businessPath(businessId(), 'dashboard'))
+);
+
+export const getProducts = () => run(
+  () => mock.products,
+  async () => {
+    const id = businessId();
+
+    const [productData, stockData] = await Promise.all([
+      get(businessPath(id, 'products')),
+      get(businessPath(id, 'stock')),
+    ]);
+
+    const stocks = new Map(
+      unwrap(stockData, 'stock').map((stock) => [
+        String(stock.product_id),
+        stock,
+      ])
+    );
+
+    return unwrap(productData, 'products').map((product) => {
+      const stock = stocks.get(String(product.id)) ?? {};
 
       return {
-        id: business.id,
-        name: business.business_name,
-        type: business.business_type,
-        role: business.role,
+        id: product.id,
+        name: product.product_name,
+        sku: product.sku,
+        category: product.category,
+        stock: Number(stock.quantity ?? 0),
+        reorderLevel: Number(stock.reorder_level ?? 0),
+        unitCost: Number(product.cost_price ?? 0),
+        price: Number(product.selling_price ?? 0),
       };
-    },
-  );
+    });
+  }
+);
 
-// Dashboard endpoint remains pending until confirmed in the API contract.
-export const getDashboard = () =>
-  run(
-    () => mock.dashboard(),
-    () => get('dashboard'),
-  );
+export const createProduct = (product) => run(
+  () => mock.addProduct(product),
+  async () => {
+    const id = businessId();
 
-export const getProducts = () => run(() => mock.products, () => get('products'));
-export const createProduct = (p) =>
-  run(() => mock.addProduct(p), () => post('createProduct', p));
+    const created = await post(
+      businessPath(id, 'products'),
+      {
+        product_name: product.name,
+        sku: product.sku,
+        category: product.category || null,
+        cost_price: Number(product.unitCost || 0),
+        selling_price: Number(product.price || 0),
+        reorder_level: Number(product.reorderLevel || 0),
+      }
+    );
 
-export const getInvoices = () => run(() => mock.invoices, () => get('invoices'));
-export const createInvoice = (inv) =>
-  run(() => mock.addInvoice(inv), () => post('createInvoice', inv));
+    if (Number(product.stock || 0) > 0) {
+      await post(
+        businessPath(id, 'stock/in'),
+        {
+          product_id: Number(created.product_id),
+          quantity: Number(product.stock),
+          reference: 'Opening stock',
+        }
+      );
+    }
 
-export const getExpenses = () => run(() => mock.expenses, () => get('expenses'));
-export const createExpense = (e) =>
-  run(() => mock.addExpense(e), () => post('createExpense', e));
+    return created;
+  }
+);
+
+export const getInvoices = () => run(
+  () => mock.invoices,
+  async () => {
+    const data = await get(
+      businessPath(businessId(), 'invoices')
+    );
+
+    return unwrap(data, 'invoices').map((invoice) => ({
+      id: invoice.id,
+      number: invoice.invoice_number,
+      customer: invoice.customer_id
+        ? `Customer #${invoice.customer_id}`
+        : 'Walk-in customer',
+      date: invoice.invoice_date,
+      amount: Number(invoice.subtotal),
+      total: Number(invoice.total_amount),
+      method: '—',
+      status: String(invoice.status).toLowerCase() === 'paid'
+        ? 'paid'
+        : 'pending',
+    }));
+  }
+);
+
+export const createInvoice = (form) => run(
+  () => mock.addInvoice(form),
+  () => post(
+    businessPath(businessId(), 'invoices'),
+    {
+      gst_type: form.gstType,
+      items: [{
+        product_id: Number(form.productId),
+        quantity: Number(form.quantity),
+        gst_rate: Number(form.gstRate),
+      }],
+    }
+  )
+);
+
+export const getExpenses = () => run(
+  () => mock.expenses,
+  async () => unwrap(
+    await get(businessPath(businessId(), 'expenses')),
+    'expenses'
+  ).map((expense) => ({
+    id: expense.id,
+    date: expense.expense_date,
+    category: expense.category,
+    note: expense.description,
+    amount: Number(expense.amount),
+  }))
+);
+
+export const createExpense = (expense) => run(
+  () => mock.addExpense(expense),
+  () => post(
+    businessPath(businessId(), 'expenses'),
+    {
+      category: expense.category,
+      description: expense.note?.trim() || expense.category,
+      amount: Number(expense.amount),
+      expense_date: expense.date,
+      payment_method: 'CASH',
+    }
+  )
+);
 
 export const getAttendance = () =>
-  run(() => mock.attendanceToday(), () => get('attendance'));
-
-export const checkIn = (employeeId) =>
-  run(() => mock.checkInEmployee(employeeId), () =>
-    post('checkIn', { employeeId }),
+  Promise.reject(
+    new Error('Attendance API and database migration are not implemented yet.')
   );
 
-export const getReports = (period) =>
-  run(() => mock.reports(period), () => get('reports', { period }));
-
-export const getPredictions = () =>
-  run(() => mock.predictions, () => aiGet('predictions'));
-
-export const getRecommendations = () =>
-  run(() => mock.recommendations, () => aiGet('recommendations'));
-
-export const askAssistant = (question) =>
-  run(() => mock.assistantAnswer(question), () =>
-    aiPost('assistant', { question }),
+export const checkIn = () =>
+  Promise.reject(
+    new Error('Attendance API and database migration are not implemented yet.')
   );
 
-// Export sales report as CSV from the PHP backend.
-export const exportSalesCsv = async (businessId) => {
+export const getReports = (period) => run(
+  () => mock.reports(period),
+  async () => {
+    const data = await get(
+      businessPath(businessId(), 'reports/financial-summary')
+    );
+
+    const sales = Number(data.sales?.net_sales ?? 0);
+    const expenses = Number(data.expenses?.total ?? 0);
+    const profit = Number(
+      data.estimated_profit ??
+      (sales - expenses - Number(data.cost_of_goods_sold ?? 0))
+    );
+
+    return [{
+      period: data.period?.start_date && data.period?.end_date
+        ? `${data.period.start_date} – ${data.period.end_date}`
+        : period,
+      revenue: sales,
+      expenses,
+      profit,
+      orders: Number(data.sales?.invoice_count ?? 0),
+    }];
+  }
+);
+
+export const getPredictions = () => run(
+  () => mock.predictions,
+  async () => {
+    const data = await get(
+      businessPath(businessId(), 'analytics/forecast')
+    );
+
+    return (data.forecast?.forecast ?? []).map((item) => ({
+      month: item.date,
+      expected: item.predicted_revenue,
+      low: item.predicted_revenue * 0.9,
+      high: item.predicted_revenue * 1.1,
+    }));
+  }
+);
+
+export const getRecommendations = () => run(
+  () => mock.recommendations,
+  async () => {
+    const [inventory, analytics] = await Promise.all([
+      get(businessPath(businessId(), 'analytics/inventory')),
+      get(businessPath(businessId(), 'analytics/products')),
+    ]);
+
+    const stockById = new Map(
+      (inventory.inventory ?? []).map((product) => [
+        String(product.product_id),
+        product,
+      ])
+    );
+
+    const products = (analytics.products ?? []).map((product) => {
+      const stock = stockById.get(String(product.product_id)) ?? {};
+
+      return {
+        name: product.product_name,
+        stock: Number(stock.current_stock ?? 0),
+        reorder_level: Number(stock.reorder_level ?? 0),
+        units_sold: Number(product.units_sold ?? 0),
+      };
+    });
+
+    const response = await aiApi.post('/recommendations', {
+      products,
+    });
+
+    return (response.data?.recommendations ?? []).map(
+      (item) => item.message
+    );
+  }
+);
+
+export const askAssistant = async () => {
+  throw new Error(
+    'The business assistant endpoint is not implemented yet; no unsupported AI answer will be fabricated.'
+  );
+};
+
+export const exportSalesCsv = async (id = businessId()) => {
   if (config.useMocks) {
     throw new Error('CSV export requires the backend API.');
   }
 
-  if (!businessId) {
+  if (!id) {
     throw new Error('Business ID is missing.');
   }
 
   const response = await api.get(
-    `/businesses/${businessId}/reports/sales/export`,
-    { responseType: 'blob' },
+    businessPath(id, 'reports/sales/export'),
+    { responseType: 'blob' }
   );
 
   const url = window.URL.createObjectURL(response.data);
   const link = document.createElement('a');
+
   link.href = url;
   link.download = 'sales-report.csv';
+
   document.body.appendChild(link);
   link.click();
   link.remove();
+
   window.URL.revokeObjectURL(url);
 };

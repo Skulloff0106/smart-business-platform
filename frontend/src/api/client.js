@@ -13,6 +13,6 @@ api.interceptors.request.use(attachToken);
 aiApi.interceptors.request.use(attachToken);
 
 // Turns any backend error into a readable message for the UI.
-const toMessage = (err) => Promise.reject(new Error(err.response?.data?.error?.message ?? err.message));
+const toMessage = (err) => Promise.reject(new Error(err.response?.data?.message ?? err.response?.data?.error?.message ?? err.message));
 api.interceptors.response.use((r) => r, toMessage);
 aiApi.interceptors.response.use((r) => r, toMessage);

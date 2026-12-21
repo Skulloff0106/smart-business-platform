@@ -1,3 +1,4 @@
+
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext.jsx';
@@ -15,23 +16,63 @@ export const BUSINESS_TYPES = [
 export default function OnboardingPage() {
   const { setBusiness, user } = useAuth();
   const navigate = useNavigate();
+
   const [name, setName] = useState(user?.businessName ?? '');
   const [type, setType] = useState('');
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  async function onSubmit(e) {
-    e.preventDefault();
-    if (!name.trim()) return setError('Enter a business name.');
-    if (!type) return setError('Choose the type that best fits your business.');
+  async function onSubmit(event) {
+    event.preventDefault();
+
+    if (busy) return;
+
+    if (!name.trim()) {
+      setError('Enter a business name.');
+      return;
+    }
+
+    if (!type) {
+      setError('Choose the type that best fits your business.');
+      return;
+    }
+
     setError(null);
     setBusy(true);
+
     try {
-      const business = await services.createBusiness({ name: name.trim(), type, currency: 'INR' });
+      // Creates the business and retrieves its confirmed membership.
+      const business = await services.createBusiness({
+        name: name.trim(),
+        type,
+        currency: 'INR',
+      });
+
+      if (!business?.id || business.role !== 'owner') {
+        throw new Error(
+          'Business was created, but owner membership could not be confirmed. Please sign in again.'
+        );
+      }
+
+      // Save owner role and business details before redirecting.
       setBusiness(business);
+
+      // Verify the session was saved.
+      const savedUser = JSON.parse(
+        localStorage.getItem('sbp_user') || 'null'
+      );
+
+      if (
+        !savedUser ||
+        String(savedUser.businessId) !== String(business.id) ||
+        String(savedUser.role).toLowerCase() !== 'owner'
+      ) {
+        throw new Error('Could not save your owner session. Please sign in again.');
+      }
+
       navigate('/dashboard', { replace: true });
     } catch (err) {
-      setError(err.message);
+      setError(err.message || 'Business setup failed.');
     } finally {
       setBusy(false);
     }
@@ -41,29 +82,55 @@ export default function OnboardingPage() {
     <div className="auth">
       <div className="auth-card wide">
         <h1>Set up your business</h1>
-        <p className="muted">This sets up the dashboard, inventory and reports for your business type.</p>
+        <p className="muted">
+          This sets up the dashboard, inventory and reports for your business type.
+        </p>
+
         <form onSubmit={onSubmit} className="stack">
-          <label className="field"><span>Business name</span>
-            <input required value={name} onChange={(e) => setName(e.target.value)} /></label>
+          <label className="field">
+            <span>Business name</span>
+            <input
+              required
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </label>
 
           <fieldset className="field">
             <legend>Business type</legend>
+
             <div className="options">
-              {BUSINESS_TYPES.map((t) => (
-                <label key={t.id} className={`option ${type === t.id ? 'selected' : ''}`}>
-                  <input type="radio" name="businessType" value={t.id} checked={type === t.id}
-                    onChange={() => setType(t.id)} />
+              {BUSINESS_TYPES.map((businessType) => (
+                <label
+                  key={businessType.id}
+                  className={`option ${type === businessType.id ? 'selected' : ''}`}
+                >
+                  <input
+                    type="radio"
+                    name="businessType"
+                    value={businessType.id}
+                    checked={type === businessType.id}
+                    onChange={() => setType(businessType.id)}
+                  />
+
                   <span>
-                    <strong>{t.label}</strong>
-                    <small className="muted">{t.hint}</small>
+                    <strong>{businessType.label}</strong>
+                    <small className="muted">{businessType.hint}</small>
                   </span>
                 </label>
               ))}
             </div>
           </fieldset>
 
-          {error && <div className="alert" role="alert">{error}</div>}
-          <button className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Continue to dashboard'}</button>
+          {error && (
+            <div className="alert" role="alert">
+              {error}
+            </div>
+          )}
+
+          <button className="btn primary" disabled={busy}>
+            {busy ? 'Creating your business...' : 'Continue to dashboard'}
+          </button>
         </form>
       </div>
     </div>
