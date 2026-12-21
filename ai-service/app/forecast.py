@@ -1,94 +1,315 @@
-from datetime import date, timedelta
+
+import pandas as pd
+import numpy as np
+from pathlib import Path
 
 
-def forecast_sales(history, periods=7):
-    """
-    Forecast daily sales using a simple linear trend.
+# --------------------------------------------------
+# CONFIGURATION
+# --------------------------------------------------
 
-    history format:
-    [
-        {"date": "2026-12-01", "revenue": 1500.00},
-        {"date": "2026-12-02", "revenue": 1800.00}
+DATA_PATH = (
+    Path(__file__).resolve().parent.parent
+    / "data"
+    / "sales_daily.csv"
+)
+
+OUTPUT_PATH = (
+    Path(__file__).resolve().parent.parent
+    / "data"
+    / "sales_forecast.csv"
+)
+
+FORECAST_DAYS = 7
+TEST_DAYS = 30
+WEEKLY_LAGS = 4
+
+
+# --------------------------------------------------
+# LOAD AND PREPARE DATA
+# --------------------------------------------------
+
+def load_sales_data():
+    """Load and validate sales data."""
+
+    if not DATA_PATH.exists():
+        raise FileNotFoundError(
+            f"Sales dataset not found: {DATA_PATH}"
+        )
+
+    df = pd.read_csv(DATA_PATH)
+
+    required_columns = ["date", "total_sales"]
+
+    for column in required_columns:
+        if column not in df.columns:
+            raise ValueError(
+                f"Missing required column: {column}"
+            )
+
+    df["date"] = pd.to_datetime(
+        df["date"], errors="coerce"
+    )
+
+    df["total_sales"] = pd.to_numeric(
+        df["total_sales"], errors="coerce"
+    )
+
+    df = df.dropna(
+        subset=["date", "total_sales"]
+    )
+
+    df = df[df["total_sales"] >= 0]
+
+    if df.empty:
+        raise ValueError("No valid sales records found.")
+
+    return df
+
+
+def prepare_daily_sales(df):
+    """Aggregate product sales into daily total sales."""
+
+    daily = (
+        df.groupby("date")["total_sales"]
+        .sum()
+        .sort_index()
+        .asfreq("D")
+    )
+
+    # Fill missing dates using time interpolation
+    daily = daily.interpolate(
+        method="time"
+    ).ffill().bfill()
+
+    result = daily.reset_index()
+
+    result.columns = [
+        "date",
+        "total_sales"
     ]
-    """
 
-    if not isinstance(history, list) or not history:
-        raise ValueError("Sales history must contain at least one record")
+    return result
 
-    if not isinstance(periods, int) or not 1 <= periods <= 30:
-        raise ValueError("periods must be between 1 and 30")
 
-    records = []
+# --------------------------------------------------
+# FORECASTING ENGINE
+# --------------------------------------------------
 
-    for item in history:
-        try:
-            day = date.fromisoformat(item["date"])
-            revenue = float(item["revenue"])
+def calculate_trend(history):
+    """Calculate a stable recent sales trend."""
 
-            if revenue < 0:
-                raise ValueError("Revenue cannot be negative")
+    values = history["total_sales"].to_numpy(
+        dtype=float
+    )
 
-            records.append((day, revenue))
-        except (KeyError, TypeError, ValueError) as exc:
-            raise ValueError("Each record needs a valid date and revenue") from exc
+    if len(values) < 14:
+        return 1.0
 
-    records.sort(key=lambda item: item[0])
+    recent_average = np.mean(values[-7:])
+    previous_average = np.mean(values[-14:-7])
 
-    # Combine records that have the same date.
-    daily_sales = {}
-    for day, revenue in records:
-        daily_sales[day] = daily_sales.get(day, 0.0) + revenue
+    if previous_average <= 0:
+        return 1.0
 
-    dates = sorted(daily_sales)
-    values = [daily_sales[day] for day in dates]
+    trend = recent_average / previous_average
 
-    start_date = dates[0]
-    x_values = [(day - start_date).days for day in dates]
-    count = len(values)
+    # Prevent excessive trend changes
+    return float(np.clip(trend, 0.90, 1.10))
 
-    # With one observation, use that value as a simple baseline.
-    if count == 1:
-        slope = 0.0
-        intercept = values[0]
-        model = "last_value_baseline"
+
+def forecast_one_day(history, forecast_date):
+    """Forecast one day using weekly seasonality and trend."""
+
+    history = history.sort_values("date")
+
+    values = history["total_sales"].to_numpy(
+        dtype=float
+    )
+
+    same_weekday = history[
+        history["date"].dt.day_of_week
+        == forecast_date.day_of_week
+    ]["total_sales"].to_numpy(dtype=float)
+
+    if len(same_weekday) > 0:
+        seasonal_values = same_weekday[-WEEKLY_LAGS:]
+        weekly_prediction = np.mean(seasonal_values)
     else:
-        mean_x = sum(x_values) / count
-        mean_y = sum(values) / count
+        weekly_prediction = np.mean(values[-7:])
 
-        denominator = sum((x - mean_x) ** 2 for x in x_values)
+    recent_prediction = np.mean(values[-7:])
 
-        if denominator == 0:
-            slope = 0.0
-        else:
-            slope = sum(
-                (x - mean_x) * (y - mean_y)
-                for x, y in zip(x_values, values)
-            ) / denominator
+    # Combine weekly pattern and recent trend
+    prediction = (
+        0.75 * weekly_prediction
+        + 0.25 * recent_prediction
+    )
 
-        intercept = mean_y - slope * mean_x
-        model = "linear_trend_baseline"
+    trend = calculate_trend(history)
 
-    last_date = dates[-1]
-    last_x = (last_date - start_date).days
+    prediction *= trend
+
+    # Avoid unrealistic negative predictions
+    prediction = max(0.0, prediction)
+
+    return float(prediction)
+
+
+def generate_forecast(history, days):
+    """Generate multiple future daily predictions."""
+
+    working_history = history.copy()
+
+    future_dates = pd.date_range(
+        start=working_history["date"].max()
+        + pd.Timedelta(days=1),
+        periods=days,
+        freq="D"
+    )
 
     forecasts = []
 
-    for step in range(1, periods + 1):
-        forecast_date = last_date + timedelta(days=step)
-        x = last_x + step
-        predicted_revenue = max(0.0, intercept + slope * x)
+    for forecast_date in future_dates:
+
+        prediction = forecast_one_day(
+            working_history,
+            forecast_date
+        )
 
         forecasts.append({
-            "date": forecast_date.isoformat(),
-            "predicted_revenue": round(predicted_revenue, 2)
+            "date": forecast_date,
+            "predicted_sales": round(prediction, 2)
         })
 
-    return {
-        "model": model,
-        "historical_days": len(dates),
-        "forecast_days": periods,
-        "forecast": forecasts,
-        "total_predicted_revenue": round(
-            sum(item["predicted_revenue"] for item in forecasts), 2
+        # Append forecast to history for next prediction
+        working_history = pd.concat(
+            [
+                working_history,
+                pd.DataFrame({
+                    "date": [forecast_date],
+                    "total_sales": [prediction]
+                })
+            ],
+            ignore_index=True
         )
+
+    return pd.DataFrame(forecasts)
+
+
+# --------------------------------------------------
+# MODEL EVALUATION
+# --------------------------------------------------
+
+def evaluate_forecast(data):
+    """Evaluate predictions using chronological backtesting."""
+
+    if len(data) <= TEST_DAYS + 28:
+        raise ValueError(
+            "Not enough historical data for evaluation."
+        )
+
+    split_index = len(data) - TEST_DAYS
+
+    training_data = data.iloc[:split_index].copy()
+    testing_data = data.iloc[split_index:].copy()
+
+    # Forecast the entire test period without using
+    # actual test values in subsequent predictions.
+    predictions = generate_forecast(
+        training_data,
+        TEST_DAYS
+    )["predicted_sales"].to_numpy()
+
+    actual = testing_data["total_sales"].to_numpy()
+
+    mae = np.mean(np.abs(actual - predictions))
+
+    rmse = np.sqrt(
+        np.mean((actual - predictions) ** 2)
+    )
+
+    nonzero_actual = actual != 0
+
+    if np.any(nonzero_actual):
+        mape = np.mean(
+            np.abs(
+                (
+                    actual[nonzero_actual]
+                    - predictions[nonzero_actual]
+                )
+                / actual[nonzero_actual]
+            )
+        ) * 100
+    else:
+        mape = float("nan")
+
+    return {
+        "training_records": len(training_data),
+        "testing_records": len(testing_data),
+        "mae": mae,
+        "rmse": rmse,
+        "mape": mape
     }
+
+
+# --------------------------------------------------
+# MAIN FORECAST FUNCTION
+# --------------------------------------------------
+
+def forecast_next_7_days():
+    """Evaluate model and forecast the next seven days."""
+
+    print("\nLOADING SALES DATA")
+    print("------------------")
+
+    raw_data = load_sales_data()
+    daily_data = prepare_daily_sales(raw_data)
+
+    print("Total records:", len(raw_data))
+    print("Daily records:", len(daily_data))
+    print("Products:", raw_data["product_id"].nunique()
+          if "product_id" in raw_data.columns else "Unknown")
+
+    # Evaluate model
+    metrics = evaluate_forecast(daily_data)
+
+    print("\nFORECAST MODEL EVALUATION")
+    print("-------------------------")
+    print("Training records:", metrics["training_records"])
+    print("Testing records:", metrics["testing_records"])
+    print(f"MAE: {metrics['mae']:.2f}")
+    print(f"RMSE: {metrics['rmse']:.2f}")
+    print(f"MAPE: {metrics['mape']:.2f}%")
+
+    # Generate future forecast
+    forecast_df = generate_forecast(
+        daily_data,
+        FORECAST_DAYS
+    )
+
+    print("\nNEXT 7 DAYS SALES FORECAST")
+    print("--------------------------")
+
+    print(
+        forecast_df.to_string(index=False)
+    )
+
+    # Save predictions
+    forecast_df.to_csv(
+        OUTPUT_PATH,
+        index=False
+    )
+
+    print("\nForecast saved successfully!")
+    print("Output file:", OUTPUT_PATH)
+
+    return forecast_df
+
+
+# --------------------------------------------------
+# EXECUTION
+# --------------------------------------------------
+
+if __name__ == "__main__":
+    forecast_next_7_days()
