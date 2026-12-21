@@ -1,0 +1,64 @@
+name: Feature branch integration PRs
+
+on:
+  push:
+    branches:
+      - feature/frontend
+      - feature/backend
+      - feature/ai
+  workflow_dispatch:
+    inputs:
+      source_branch:
+        description: Feature branch to propose for integration
+        required: true
+        type: choice
+        options:
+          - feature/frontend
+          - feature/backend
+          - feature/ai
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: integration-pr-${{ github.event_name == 'workflow_dispatch' && inputs.source_branch || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  open-integration-pr:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create or update pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SOURCE_BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.source_branch || github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Never merge here. This workflow only proposes changes for review.
+          if ! gh api "repos/${GH_REPO}/branches/integration" >/dev/null 2>&1; then
+            echo "The integration branch does not exist. Create it once from main, then rerun this workflow."
+            exit 1
+          fi
+
+          existing_pr=$(gh pr list \
+            --repo "$GH_REPO" \
+            --base integration \
+            --head "$SOURCE_BRANCH" \
+            --state open \
+            --json number \
+            --jq '.[0].number // empty')
+
+          if [[ -n "$existing_pr" ]]; then
+            echo "Pull request #${existing_pr} already exists; new commits on ${SOURCE_BRANCH} update it automatically."
+          else
+            gh pr create \
+              --repo "$GH_REPO" \
+              --base integration \
+              --head "$SOURCE_BRANCH" \
+              --title "Integrate ${SOURCE_BRANCH}" \
+              --body "Automated integration proposal for \`${SOURCE_BRANCH}\`. Review the diff and required checks before merging. This workflow never merges or pushes to the target branch."
+          fi
