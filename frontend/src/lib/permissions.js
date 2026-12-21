@@ -1,5 +1,5 @@
-// Frontend visibility only. The backend must enforce these same rules on every request.
-// Role-to-module matrix is a proposal and must be confirmed with Member 2.
+// Frontend visibility only.
+// The backend must enforce permissions on every protected API request.
 
 export const NAV = [
   { feature: 'dashboard', label: 'Dashboard', to: '/dashboard' },
@@ -11,15 +11,31 @@ export const NAV = [
   { feature: 'reports', label: 'Reports', to: '/reports' },
 ];
 
-const ALL = NAV.map((n) => n.feature);
+const ALL = NAV.map((item) => item.feature);
 
 const ROLE_FEATURES = {
   owner: ALL,
-  manager: ALL,
-  employee: ['inventory', 'billing', 'attendance'],
+
+  manager: [
+    'dashboard',
+    'inventory',
+    'billing',
+    'expenses',
+    'attendance',
+    'reports',
+  ],
+
+  employee: [
+    'inventory',
+    'billing',
+    'attendance',
+  ],
 };
 
 export function canAccess(role, feature) {
-  const normalizedRole = String(role ?? '').trim().toLowerCase();
+  const normalizedRole = String(role ?? '')
+    .trim()
+    .toLowerCase();
+
   return (ROLE_FEATURES[normalizedRole] ?? []).includes(feature);
 }
