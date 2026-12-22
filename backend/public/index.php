@@ -102,6 +102,20 @@ if ($method === "GET" && $uri === "/api/health") {
     require_once __DIR__ . '/../src/routes/invoice.php';
 
 } elseif (
+    preg_match('#^/api/businesses/[0-9]+/employees(?:/(?:[0-9]+|import|preview-xlsx))?$#', $uri) &&
+    in_array($method, ["GET", "POST", "PUT"], true)
+) {
+
+    require_once __DIR__ . '/../src/routes/employees.php';
+
+} elseif (
+    preg_match('#^/api/businesses/[0-9]+/attendance(?:/(?:check-in|check-out|mark))?$#', $uri) &&
+    in_array($method, ["GET", "POST"], true)
+) {
+
+    require_once __DIR__ . '/../src/routes/attendance.php';
+
+} elseif (
     preg_match('#^/api/businesses/[0-9]+/expenses(?:/[0-9]+)?$#', $uri) &&
     in_array($method, ["GET", "POST", "PUT", "DELETE"], true)
 ) {
