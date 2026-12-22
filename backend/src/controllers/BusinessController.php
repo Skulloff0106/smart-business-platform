@@ -1,3 +1,4 @@
+
 <?php
 
 require_once __DIR__ . '/../../config/database.php';
@@ -12,9 +13,16 @@ class BusinessController
         $this->conn = $database->connect();
     }
 
+    /**
+     * Register a new business.
+     * The authenticated user who creates the business
+     * automatically becomes its owner.
+     */
     public function register($userId)
     {
-        $data = json_decode(file_get_contents("php://input"), true);
+        header('Content-Type: application/json; charset=utf-8');
+
+        $data = json_decode(file_get_contents('php://input'), true);
 
         if (
             !is_array($data) ||
@@ -24,8 +32,8 @@ class BusinessController
             http_response_code(400);
 
             echo json_encode([
-                "success" => false,
-                "message" => "Business name and business type are required"
+                'success' => false,
+                'message' => 'Business name and business type are required'
             ]);
             return;
         }
@@ -37,8 +45,8 @@ class BusinessController
             http_response_code(400);
 
             echo json_encode([
-                "success" => false,
-                "message" => "Business name and business type cannot be empty"
+                'success' => false,
+                'message' => 'Business name and business type cannot be empty'
             ]);
             return;
         }
@@ -47,9 +55,23 @@ class BusinessController
             $this->conn->beginTransaction();
 
             $sql = "INSERT INTO businesses
-                    (business_name, business_type, email, phone, gst_number, address)
+                    (
+                        business_name,
+                        business_type,
+                        email,
+                        phone,
+                        gst_number,
+                        address
+                    )
                     VALUES
-                    (:business_name, :business_type, :email, :phone, :gst_number, :address)";
+                    (
+                        :business_name,
+                        :business_type,
+                        :email,
+                        :phone,
+                        :gst_number,
+                        :address
+                    )";
 
             $stmt = $this->conn->prepare($sql);
 
@@ -64,17 +86,22 @@ class BusinessController
                 ':address' => $data['address'] ?? null
             ]);
 
-            $businessId = $this->conn->lastInsertId();
+            $businessId = (int) $this->conn->lastInsertId();
+
+            // The person creating the business is always its owner.
+            $ownerRole = 'owner';
 
             $sql = "INSERT INTO business_users
                     (business_id, user_id, role)
-                    VALUES (:business_id, :user_id, 'Owner')";
+                    VALUES
+                    (:business_id, :user_id, :role)";
 
             $stmt = $this->conn->prepare($sql);
 
             $stmt->execute([
                 ':business_id' => $businessId,
-                ':user_id' => $userId
+                ':user_id' => $userId,
+                ':role' => $ownerRole
             ]);
 
             $this->conn->commit();
@@ -82,81 +109,116 @@ class BusinessController
             http_response_code(201);
 
             echo json_encode([
-                "success" => true,
-                "message" => "Business registered successfully",
-                "business" => [
-                    "id" => $businessId,
-                    "business_name" => $businessName,
-                    "business_type" => $businessType,
-                    "owner_user_id" => $userId,
-                    "role" => "Owner"
+                'success' => true,
+                'message' => 'Business registered successfully',
+                'business' => [
+                    'id' => $businessId,
+                    'business_name' => $businessName,
+                    'business_type' => $businessType,
+                    'owner_user_id' => $userId,
+                    'role' => $ownerRole
                 ]
             ]);
 
         } catch (PDOException $e) {
-
             if ($this->conn->inTransaction()) {
                 $this->conn->rollBack();
             }
 
-            if ($e->getCode() == 23000) {
+            error_log('Business registration error: ' . $e->getMessage());
+
+            if ($e->getCode() == '23000') {
                 http_response_code(409);
 
                 echo json_encode([
-                    "success" => false,
-                    "message" => "Business details conflict with an existing record"
+                    'success' => false,
+                    'message' => 'Business details conflict with an existing record'
                 ]);
             } else {
                 http_response_code(500);
 
                 echo json_encode([
-                    "success" => false,
-                    "message" => "Business registration failed"
+                    'success' => false,
+                    'message' => 'Business registration failed'
                 ]);
             }
+        } catch (Throwable $e) {
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
+
+            error_log('Business registration error: ' . $e->getMessage());
+
+            http_response_code(500);
+
+            echo json_encode([
+                'success' => false,
+                'message' => 'Business registration failed'
+            ]);
         }
     }
-public function show($businessId, $userId)
-{
-    $sql = "SELECT b.id, b.business_name, b.business_type,
-                   b.email, b.phone, b.gst_number, b.address,
-                   bu.role
-            FROM businesses b
-            INNER JOIN business_users bu
-                ON b.id = bu.business_id
-            WHERE b.id = :business_id
-              AND bu.user_id = :user_id";
 
-    $stmt = $this->conn->prepare($sql);
+    /**
+     * Show a business belonging to the authenticated user.
+     */
+    public function show($businessId, $userId)
+    {
+        $sql = "SELECT
+                    b.id,
+                    b.business_name,
+                    b.business_type,
+                    b.email,
+                    b.phone,
+                    b.gst_number,
+                    b.address,
+                    bu.role
+                FROM businesses b
+                INNER JOIN business_users bu
+                    ON b.id = bu.business_id
+                WHERE b.id = :business_id
+                AND bu.user_id = :user_id";
 
-    $stmt->execute([
-        ':business_id' => $businessId,
-        ':user_id' => $userId
-    ]);
+        $stmt = $this->conn->prepare($sql);
 
-    $business = $stmt->fetch(PDO::FETCH_ASSOC);
+        $stmt->execute([
+            ':business_id' => $businessId,
+            ':user_id' => $userId
+        ]);
 
-    if (!$business) {
-        http_response_code(404);
+        $business = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$business) {
+            http_response_code(404);
+
+            echo json_encode([
+                'success' => false,
+                'message' => 'Business not found or access denied'
+            ]);
+            return;
+        }
+
+        $business['role'] = strtolower(trim($business['role']));
 
         echo json_encode([
-            "success" => false,
-            "message" => "Business not found or access denied"
+            'success' => true,
+            'business' => $business
         ]);
-        return;
     }
 
-    echo json_encode([
-        "success" => true,
-        "business" => $business
-    ]);
-}
-
+    /**
+     * List businesses belonging to the authenticated user.
+     */
     public function index($userId)
     {
-        $sql = "SELECT b.id, b.business_name, b.business_type,
-                       b.email, b.phone, b.gst_number, b.address,
-                       bu.role
+        $sql = "SELECT
+                    b.id,
+                    b.business_name,
+                    b.business_type,
+                    b.email,
+                    b.phone,
+                    b.gst_number,
+                    b.address,
+                    LOWER(TRIM(bu.role)) AS role
                 FROM businesses b
                 INNER JOIN business_users bu
                     ON b.id = bu.business_id
@@ -164,25 +226,33 @@ public function show($businessId, $userId)
                 ORDER BY b.id DESC";
 
         $stmt = $this->conn->prepare($sql);
-        $stmt->execute([':user_id' => $userId]);
+
+        $stmt->execute([
+            ':user_id' => $userId
+        ]);
 
         $businesses = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         echo json_encode([
-            "success" => true,
-            "count" => count($businesses),
-            "businesses" => $businesses
+            'success' => true,
+            'count' => count($businesses),
+            'businesses' => $businesses
         ]);
     }
+
+    /**
+     * Update business details.
+     */
     public function update($businessId)
     {
-        $data = json_decode(file_get_contents("php://input"), true);
+        $data = json_decode(file_get_contents('php://input'), true);
 
         if (!is_array($data)) {
             http_response_code(400);
+
             echo json_encode([
-                "success" => false,
-                "message" => "Invalid request data"
+                'success' => false,
+                'message' => 'Invalid request data'
             ]);
             return;
         }
@@ -208,9 +278,10 @@ public function show($businessId, $userId)
 
         if (empty($updates)) {
             http_response_code(400);
+
             echo json_encode([
-                "success" => false,
-                "message" => "No valid fields provided for update"
+                'success' => false,
+                'message' => 'No valid fields provided for update'
             ]);
             return;
         }
@@ -220,9 +291,10 @@ public function show($businessId, $userId)
             (isset($updates['business_type']) && $updates['business_type'] === '')
         ) {
             http_response_code(400);
+
             echo json_encode([
-                "success" => false,
-                "message" => "Business name and type cannot be empty"
+                'success' => false,
+                'message' => 'Business name and type cannot be empty'
             ]);
             return;
         }
@@ -244,19 +316,27 @@ public function show($businessId, $userId)
                 $stmt->bindValue(":$field", $value);
             }
 
-            $stmt->bindValue(':business_id', $businessId, PDO::PARAM_INT);
+            $stmt->bindValue(
+                ':business_id',
+                $businessId,
+                PDO::PARAM_INT
+            );
+
             $stmt->execute();
 
             echo json_encode([
-                "success" => true,
-                "message" => "Business updated successfully"
+                'success' => true,
+                'message' => 'Business updated successfully'
             ]);
 
         } catch (PDOException $e) {
+            error_log('Business update error: ' . $e->getMessage());
+
             http_response_code(500);
+
             echo json_encode([
-                "success" => false,
-                "message" => "Business update failed"
+                'success' => false,
+                'message' => 'Business update failed'
             ]);
         }
     }

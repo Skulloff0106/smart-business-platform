@@ -134,6 +134,20 @@ class ProductController
         $category = $data['category'] ?? null;
         $costPrice = $data['cost_price'] ?? 0;
         $sellingPrice = $data['selling_price'] ?? 0;
+        $reorderLevel = $data['reorder_level'] ?? 0;
+
+        if (
+            filter_var($reorderLevel, FILTER_VALIDATE_INT) === false ||
+            (int) $reorderLevel < 0
+        ) {
+            $this->respond(400, [
+                "success" => false,
+                "message" => "Reorder level must be a non-negative integer"
+            ]);
+            return;
+        }
+
+        $reorderLevel = (int) $reorderLevel;
 
         if (
             !is_numeric($costPrice) ||
@@ -167,6 +181,8 @@ class ProductController
                     (:business_id, :supplier_id, :product_name, :sku,
                      :category, :cost_price, :selling_price)";
 
+            $this->conn->beginTransaction();
+
             $stmt = $this->conn->prepare($sql);
             $stmt->execute([
                 ':business_id' => $businessId,
@@ -178,13 +194,34 @@ class ProductController
                 ':selling_price' => $sellingPrice
             ]);
 
+            $productId = (int) $this->conn->lastInsertId();
+
+            $stockStmt = $this->conn->prepare(
+                "INSERT INTO stock
+                    (business_id, product_id, quantity, reorder_level)
+                 VALUES
+                    (:business_id, :product_id, 0, :reorder_level)"
+            );
+
+            $stockStmt->execute([
+                ':business_id' => $businessId,
+                ':product_id' => $productId,
+                ':reorder_level' => $reorderLevel
+            ]);
+
+            $this->conn->commit();
+
             $this->respond(201, [
                 "success" => true,
                 "message" => "Product created successfully",
-                "product_id" => $this->conn->lastInsertId()
+                "product_id" => $productId
             ]);
 
         } catch (PDOException $e) {
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
+
             if ($e->getCode() == '23000') {
                 $this->respond(409, [
                     "success" => false,
