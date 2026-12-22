@@ -318,15 +318,22 @@ export const createExpense = (expense) => run(
   )
 );
 
-export const getAttendance = () =>
-  Promise.reject(
-    new Error('Attendance API and database migration are not implemented yet.')
-  );
+export const getAttendance = (date = new Date().toISOString().slice(0, 10)) =>
+  get(businessPath(businessId(), 'attendance'), { date });
 
-export const checkIn = () =>
-  Promise.reject(
-    new Error('Attendance API and database migration are not implemented yet.')
-  );
+export const checkIn = (date = new Date().toISOString().slice(0, 10)) =>
+  post(businessPath(businessId(), 'attendance/check-in'), { date });
+
+export const checkOut = (date = new Date().toISOString().slice(0, 10)) =>
+  post(businessPath(businessId(), 'attendance/check-out'), { date });
+
+export const markAttendance = (record) =>
+  post(businessPath(businessId(), 'attendance/mark'), {
+    user_id: Number(record.userId),
+    date: record.date,
+    status: record.status,
+    notes: record.notes?.trim() || null,
+  });
 
 export const getReports = (period) => run(
   () => mock.reports(period),
@@ -437,4 +444,33 @@ export const exportSalesCsv = async (id = businessId()) => {
   link.remove();
 
   window.URL.revokeObjectURL(url);
+};
+
+
+// Employee management (owner-only routes are enforced by the backend).
+export const getEmployees = async () => {
+  const data = await get(businessPath(businessId(), 'employees'));
+  return unwrap(data, 'employees');
+};
+
+export const createEmployee = (employee) =>
+  post(businessPath(businessId(), 'employees'), employee);
+
+export const updateEmployee = (id, employee) =>
+  api.put(businessPath(businessId(), `employees/${encodeURIComponent(id)}`), employee)
+    .then((response) => normalizeResponse(response.data));
+
+export const importEmployees = (employees) =>
+  post(businessPath(businessId(), 'employees/import'), { employees });
+
+export const previewEmployeeXlsx = async (file) => {
+  const form = new FormData();
+  form.append('file', file);
+  const response = await api.post(
+    businessPath(businessId(), 'employees/preview-xlsx'),
+    form,
+    { headers: { 'Content-Type': 'multipart/form-data' } }
+  );
+  const data = normalizeResponse(response.data);
+  return unwrap(data, 'employees');
 };

@@ -7,6 +7,7 @@ export const NAV = [
   { feature: 'billing', label: 'Billing', to: '/billing' },
   { feature: 'expenses', label: 'Expenses', to: '/expenses' },
   { feature: 'attendance', label: 'Attendance', to: '/attendance' },
+  { feature: 'employees', label: 'Employees', to: '/employees' },
   { feature: 'ai', label: 'AI insights', to: '/ai' },
   { feature: 'reports', label: 'Reports', to: '/reports' },
 ];
