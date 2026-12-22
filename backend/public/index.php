@@ -1,20 +1,28 @@
 <?php
 
-$allowedOrigin = "http://localhost:5173";
+$allowedOrigins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:5174",
+    "http://127.0.0.1:5174"
+];
 
-if (isset($_SERVER['HTTP_ORIGIN']) && $_SERVER['HTTP_ORIGIN'] === $allowedOrigin) {
-    header("Access-Control-Allow-Origin: " . $allowedOrigin);
+$origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+
+if (in_array($origin, $allowedOrigins, true)) {
+    header("Access-Control-Allow-Origin: " . $origin);
     header("Vary: Origin");
 }
 
 header("Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS");
 header("Access-Control-Allow-Headers: Content-Type, Authorization");
-header("Content-Type: application/json");
 
-if ($_SERVER['REQUEST_METHOD'] === "OPTIONS") {
+if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(204);
     exit;
 }
+
+header("Content-Type: application/json");
 
 $method = $_SERVER['REQUEST_METHOD'];
 $uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
@@ -50,8 +58,8 @@ if ($method === "GET" && $uri === "/api/health") {
     $uri === "/api/profile"
 ) {
 
-    require_once __DIR__ . '/../src/middleware/AuthMiddleware.php';
-    require_once __DIR__ . '/../src/controllers/ProfileController.php';
+    require_once __DIR__ . '/../src/Middleware/AuthMiddleware.php';
+    require_once __DIR__ . '/../src/Controllers/ProfileController.php';
 
     $userId = AuthMiddleware::authenticate();
 
@@ -92,6 +100,20 @@ if ($method === "GET" && $uri === "/api/health") {
 ) {
 
     require_once __DIR__ . '/../src/routes/invoice.php';
+
+} elseif (
+    preg_match('#^/api/businesses/[0-9]+/employees(?:/(?:[0-9]+|import|preview-xlsx))?$#', $uri) &&
+    in_array($method, ["GET", "POST", "PUT"], true)
+) {
+
+    require_once __DIR__ . '/../src/routes/employees.php';
+
+} elseif (
+    preg_match('#^/api/businesses/[0-9]+/attendance(?:/(?:check-in|check-out|mark))?$#', $uri) &&
+    in_array($method, ["GET", "POST"], true)
+) {
+
+    require_once __DIR__ . '/../src/routes/attendance.php';
 
 } elseif (
     preg_match('#^/api/businesses/[0-9]+/expenses(?:/[0-9]+)?$#', $uri) &&
