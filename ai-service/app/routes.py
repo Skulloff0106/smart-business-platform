@@ -1,3 +1,4 @@
+from typing import Optional
 
 from .business_assistant import answer_business_question
 from .business_health import analyze_business_health
@@ -187,14 +188,47 @@ def get_business_health():
 
 class BusinessQuestion(BaseModel):
     question: str
+    business_context: Optional[dict] = None
 
 
 @router.post("/assistant/query")
 def query_business_assistant(request: BusinessQuestion):
     try:
-        results = answer_business_question(request.question)
+        # Use NVIDIA when the authenticated PHP backend supplies
+        # business-scoped context. Preserve legacy local behavior otherwise.
+        if request.business_context is not None:
+            from .nvidia_assistant import (
+                answer_with_nvidia,
+                AssistantConfigurationError,
+                AssistantProviderError
+            )
 
-        return results
+            answer = answer_with_nvidia(
+                question=request.question,
+                business_context=request.business_context
+            )
+
+            return {
+                "success": True,
+                "answer": answer
+            }
+
+        return answer_business_question(request.question)
+
+    except AssistantConfigurationError:
+        raise HTTPException(
+            status_code=503,
+            detail="AI assistant is not configured."
+        )
+
+    except AssistantProviderError:
+        raise HTTPException(
+            status_code=502,
+            detail="AI provider is temporarily unavailable."
+        )
 
     except (ValueError, FileNotFoundError) as error:
-        raise HTTPException(status_code=400, detail=str(error))
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
