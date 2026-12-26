@@ -313,4 +313,114 @@ class AnalyticsController
             ]);
         }
     }
+
+    /**
+     * Detect unusual daily revenue for the authenticated business.
+     */
+    public function salesAnomalies(int $businessId): void
+    {
+        try {
+            $sql = "
+                SELECT
+                    DATE(invoice_date) AS sales_date,
+                    COALESCE(SUM(total_amount), 0) AS revenue
+                FROM invoices
+                WHERE business_id = ?
+                  AND status != 'VOID'
+                  AND invoice_date >= DATE_SUB(CURDATE(), INTERVAL 89 DAY)
+                  AND invoice_date < DATE_ADD(CURDATE(), INTERVAL 1 DAY)
+                GROUP BY DATE(invoice_date)
+                ORDER BY sales_date ASC
+            ";
+
+            $stmt = $this->conn->prepare($sql);
+            $stmt->execute([$businessId]);
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+            // Use dates with recorded sales only. Closed days and weekends
+            // are not treated as zero-revenue anomalies.
+            $history = [];
+            foreach ($rows as $row) {
+                $history[] = [
+                    'date' => (string) $row['sales_date'],
+                    'revenue' => (float) $row['revenue']
+                ];
+            }
+
+            if (count($history) < 5) {
+                $this->respond(422, [
+                    'success' => false,
+                    'message' => 'At least five distinct days of recorded sales are required for anomaly detection'
+                ]);
+                return;
+            }
+
+            $payload = json_encode(
+                ['history' => $history],
+                JSON_THROW_ON_ERROR
+            );
+
+            $context = stream_context_create([
+                'http' => [
+                    'method' => 'POST',
+                    'header' => "Content-Type: application/json\r\nAccept: application/json\r\n",
+                    'content' => $payload,
+                    'timeout' => 10,
+                    'ignore_errors' => true
+                ]
+            ]);
+
+            $response = @file_get_contents(
+                'http://ai-service:8001/anomalies',
+                false,
+                $context
+            );
+
+            $httpStatus = 0;
+            if (isset($http_response_header[0]) &&
+                preg_match('/HTTP\/\S+\s+(\d+)/', $http_response_header[0], $matches)
+            ) {
+                $httpStatus = (int) $matches[1];
+            }
+
+            if ($response === false || $httpStatus !== 200) {
+                error_log('AI anomaly service unavailable. HTTP status: ' . $httpStatus);
+                $this->respond(502, [
+                    'success' => false,
+                    'message' => 'Unable to retrieve sales anomaly analysis'
+                ]);
+                return;
+            }
+
+            $result = json_decode($response, true);
+            if (!is_array($result) || empty($result['success']) ||
+                !isset($result['anomalies']) || !is_array($result['anomalies'])
+            ) {
+                $this->respond(502, [
+                    'success' => false,
+                    'message' => 'Invalid response from AI anomaly service'
+                ]);
+                return;
+            }
+
+            $this->respond(200, [
+                'success' => true,
+                'business_id' => $businessId,
+                'history_days' => count($history),
+                'total_anomalies' => count($result['anomalies']),
+                'method' => $result['method'] ?? null,
+                'baseline_revenue' => $result['baseline_revenue'] ?? null,
+                'anomalies' => $result['anomalies'],
+                'note' => $result['note'] ?? null
+            ]);
+
+        } catch (Throwable $e) {
+            error_log('Sales anomaly analysis error: ' . $e->getMessage());
+            $this->respond(500, [
+                'success' => false,
+                'message' => 'Unable to generate sales anomaly analysis'
+            ]);
+        }
+    }
+
 }

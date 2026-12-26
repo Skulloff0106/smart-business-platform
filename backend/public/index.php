@@ -67,7 +67,7 @@ if ($method === "GET" && $uri === "/api/health") {
     $profileController->show($userId);
 
 } elseif (
-    preg_match('#^/api/businesses/[0-9]+/products(?:/[0-9]+)?$#', $uri) &&
+    preg_match('#^/api/businesses/[0-9]+/products(?:/(?:[0-9]+|preview-import|import))?$#', $uri) &&
     in_array($method, ["GET", "POST", "PUT", "DELETE"], true)
 ) {
 
@@ -123,7 +123,7 @@ if ($method === "GET" && $uri === "/api/health") {
     require_once __DIR__ . '/../src/routes/expense.php';
 
 } elseif (
-    preg_match("#^/api/businesses/[0-9]+/analytics/(products|inventory|forecast)$#", $uri) &&
+    preg_match("#^/api/businesses/[0-9]+/analytics/(products|inventory|forecast|anomalies)$#", $uri) &&
     $method === "GET"
 ) {
 
@@ -143,8 +143,15 @@ if ($method === "GET" && $uri === "/api/health") {
 
     require_once __DIR__ . '/../src/routes/report.php';
 
-} else {
+} elseif (
+    preg_match('#^/api/businesses/[0-9]+/assistant/query$#', $uri) &&
+    $method === "POST"
+) {
 
+    require_once __DIR__ . '/../src/routes/assistant.php';
+    exit;
+
+} else {
     http_response_code(404);
 
     echo json_encode([
@@ -152,3 +159,4 @@ if ($method === "GET" && $uri === "/api/health") {
         "message" => "Route not found"
     ]);
 }
+

@@ -32,6 +32,13 @@ if (
             $invoiceId,
             $userId
         );
+    } elseif ($method === 'GET') {
+        AuthMiddleware::requireBusinessRole(
+            $businessId,
+            $userId,
+            ['Owner', 'Manager', 'Employee']
+        );
+        $invoiceController->payments($businessId, $invoiceId);
     } else {
         http_response_code(405);
         echo json_encode([
