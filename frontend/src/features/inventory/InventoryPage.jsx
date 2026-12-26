@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import ProductImport from './ProductImport.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import Panel from '../../components/ui/Panel.jsx';
 import DataTable from '../../components/ui/DataTable.jsx';
@@ -65,6 +66,8 @@ export default function InventoryPage() {
             <DataTable columns={columns} rows={state.data ?? []} rowKey="id" />
           </AsyncBoundary>
         </Panel>
+
+        <ProductImport onImported={state.reload} />
 
         <Panel title="Add product">
           <form onSubmit={onAdd} className="stack">
