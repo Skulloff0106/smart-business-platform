@@ -19,7 +19,7 @@ $userId = AuthMiddleware::authenticate();
 
 if (
     preg_match(
-        '#^/api/businesses/([0-9]+)/analytics/(products|inventory|forecast)$#',
+        '#^/api/businesses/([0-9]+)/analytics/(products|inventory|forecast|anomalies)$#',
         $uri,
         $matches
     )
@@ -38,8 +38,10 @@ if (
         $analyticsController->productPerformance($businessId);
     } elseif ($matches[2] === 'inventory') {
         $analyticsController->inventoryAnalytics($businessId);
-    } else {
+    } elseif ($matches[2] === 'forecast') {
         $analyticsController->salesForecast($businessId);
+    } else {
+        $analyticsController->salesAnomalies($businessId);
     }
 
 } else {

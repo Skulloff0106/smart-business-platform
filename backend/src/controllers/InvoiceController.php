@@ -21,14 +21,24 @@ class InvoiceController
     public function index($businessId)
     {
         try {
-            $sql = "SELECT id, business_id, customer_id, invoice_number,
-                           invoice_date, subtotal, discount_amount,
-                           taxable_amount, cgst_amount, sgst_amount,
-                           igst_amount, total_amount, amount_paid, status,
-                           notes, created_at
-                    FROM invoices
-                    WHERE business_id = :business_id
-                    ORDER BY id DESC";
+            $sql = "SELECT i.id, i.business_id, i.customer_id, i.invoice_number,
+                           i.invoice_date, i.due_date, i.subtotal, i.discount_amount,
+                           i.taxable_amount, i.cgst_amount, i.sgst_amount,
+                           i.igst_amount, i.total_amount, i.amount_paid, i.status,
+                           GREATEST(i.total_amount - i.amount_paid, 0) AS outstanding_amount,
+                           CASE
+                             WHEN i.status = 'VOID' THEN 'VOID'
+                             WHEN i.amount_paid >= i.total_amount THEN 'PAID'
+                             WHEN i.due_date IS NOT NULL AND i.due_date < CURDATE() THEN 'OVERDUE'
+                             WHEN i.amount_paid > 0 THEN 'PARTIALLY_PAID'
+                             ELSE 'UNPAID'
+                           END AS payment_status,
+                           c.customer_name, i.notes, i.created_at
+                    FROM invoices i
+                    LEFT JOIN customers c
+                      ON c.business_id = i.business_id AND c.id = i.customer_id
+                    WHERE i.business_id = :business_id
+                    ORDER BY i.id DESC";
 
             $stmt = $this->conn->prepare($sql);
             $stmt->execute([':business_id' => $businessId]);
@@ -106,6 +116,55 @@ class InvoiceController
         }
     }
 
+    public function payments($businessId, $invoiceId)
+    {
+        try {
+            $stmt = $this->conn->prepare(
+                "SELECT id, payment_method, amount, reference, payment_date, created_at
+                 FROM invoice_payments
+                 WHERE business_id = :business_id AND invoice_id = :invoice_id
+                 ORDER BY payment_date DESC, id DESC"
+            );
+            $stmt->execute([
+                ':business_id' => $businessId,
+                ':invoice_id' => $invoiceId
+            ]);
+            $payments = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+            $stmt = $this->conn->prepare(
+                "SELECT total_amount, amount_paid, due_date,
+                        GREATEST(total_amount - amount_paid, 0) AS outstanding_amount,
+                        CASE
+                          WHEN status = 'VOID' THEN 'VOID'
+                          WHEN amount_paid >= total_amount THEN 'PAID'
+                          WHEN due_date IS NOT NULL AND due_date < CURDATE() THEN 'OVERDUE'
+                          WHEN amount_paid > 0 THEN 'PARTIALLY_PAID'
+                          ELSE 'UNPAID'
+                        END AS payment_status
+                 FROM invoices
+                 WHERE business_id = :business_id AND id = :invoice_id"
+            );
+            $stmt->execute([
+                ':business_id' => $businessId,
+                ':invoice_id' => $invoiceId
+            ]);
+            $invoice = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!$invoice) {
+                $this->respond(404, ["success" => false, "message" => "Invoice not found"]);
+                return;
+            }
+
+            $this->respond(200, [
+                "success" => true,
+                "payments" => $payments,
+                "summary" => $invoice
+            ]);
+        } catch (Throwable $e) {
+            $this->respond(500, ["success" => false, "message" => "Unable to retrieve payment history"]);
+        }
+    }
+
     public function store($businessId, $userId)
     {
         $data = json_decode(file_get_contents("php://input"), true);
@@ -121,7 +180,18 @@ class InvoiceController
         $gstType = $data['gst_type'] ?? null;
         $customerId = $data['customer_id'] ?? null;
         $notes = $data['notes'] ?? null;
+        $dueDate = $data['due_date'] ?? null;
         $items = $data['items'] ?? null;
+
+        if ($dueDate !== null) {
+            $parsedDueDate = DateTime::createFromFormat('Y-m-d', (string)$dueDate);
+            if (!$parsedDueDate || $parsedDueDate->format('Y-m-d') !== $dueDate) {
+                $this->respond(400, ["success" => false, "message" => "due_date must use YYYY-MM-DD format"]);
+                return;
+            }
+        } else {
+            $dueDate = date('Y-m-d', strtotime('+30 days'));
+        }
 
         if (!in_array($gstType, ['INTRA_STATE', 'INTER_STATE'], true)) {
             $this->respond(400, [
@@ -369,12 +439,12 @@ class InvoiceController
 
             $stmt = $this->conn->prepare(
                 "INSERT INTO invoices
-                 (business_id, customer_id, invoice_number, subtotal,
+                 (business_id, customer_id, invoice_number, invoice_date, due_date, subtotal,
                   discount_amount, taxable_amount, cgst_amount,
                   sgst_amount, igst_amount, total_amount, amount_paid,
                   status, notes, created_by)
                  VALUES
-                 (:business_id, :customer_id, :invoice_number, :subtotal,
+                 (:business_id, :customer_id, :invoice_number, NOW(), :due_date, :subtotal,
                   :discount_amount, :taxable_amount, :cgst_amount,
                   :sgst_amount, :igst_amount, :total_amount, 0,
                   'UNPAID', :notes, :created_by)"
@@ -384,6 +454,7 @@ class InvoiceController
                 ':business_id' => $businessId,
                 ':customer_id' => $customerId,
                 ':invoice_number' => $invoiceNumber,
+                ':due_date' => $dueDate,
                 ':subtotal' => $subtotal,
                 ':discount_amount' => $totalDiscount,
                 ':taxable_amount' => $taxableAmount,
@@ -524,7 +595,7 @@ class InvoiceController
         }
 
         $method = strtoupper(trim($data['payment_method']));
-        $allowedMethods = ['CASH', 'CARD', 'UPI', 'BANK_TRANSFER', 'OTHER'];
+        $allowedMethods = ['CASH', 'UPI', 'CARD'];
         $amount = round((float) $data['amount'], 2);
         $reference = $data['reference'] ?? null;
 
@@ -536,13 +607,15 @@ class InvoiceController
             return;
         }
 
-        if ($reference !== null && !is_string($reference)) {
+        if ($reference !== null && (!is_string($reference) || strlen($reference) > 255)) {
             $this->respond(400, [
                 "success" => false,
-                "message" => "Payment reference must be a string"
+                "message" => "Payment reference must be text of at most 255 characters"
             ]);
             return;
         }
+        $reference = is_string($reference) ? trim($reference) : null;
+        if ($reference === '') $reference = null;
 
         try {
             $this->conn->beginTransaction();

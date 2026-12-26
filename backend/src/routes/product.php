@@ -9,6 +9,21 @@ $uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 $userId = AuthMiddleware::authenticate();
 $productController = new ProductController();
 
+if (preg_match('#^/api/businesses/([0-9]+)/products/(preview-import|import)$#', $uri, $m)) {
+    $businessId = (int)$m[1];
+    AuthMiddleware::requireBusinessRole($businessId, $userId, ['Owner', 'Manager']);
+    if ($method !== 'POST') {
+        http_response_code(405);
+        echo json_encode(['success'=>false, 'message'=>'Method not allowed']);
+    } else {
+        require_once __DIR__ . '/../Controllers/ProductImportController.php';
+        $import = new ProductImportController();
+        if ($m[2] === 'preview-import') $import->preview();
+        else $import->save($businessId, (int)$userId);
+    }
+    return;
+}
+
 // Routes for the product collection
 if (preg_match('#^/api/businesses/([0-9]+)/products$#', $uri, $matches)) {
 
