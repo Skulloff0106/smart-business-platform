@@ -1,149 +1,122 @@
-
-import pandas as pd
-import numpy as np
-from pathlib import Path
-
-
-# Dataset location
-DATA_PATH = (
-    Path(__file__).resolve().parent.parent
-    / "data"
-    / "sales_daily.csv"
-)
-
-# Anomaly detection settings
-LOOKBACK_DAYS = 7
-ANOMALY_THRESHOLD = 2.5
+from datetime import date
+import math
+from statistics import median
 
 
-def load_sales_data():
-    """Load and validate sales data."""
+MIN_HISTORY_DAYS = 5
+MAX_HISTORY_DAYS = 365
+MODIFIED_Z_SCORE_THRESHOLD = 3.5
+ZERO_MAD_RELATIVE_THRESHOLD = 0.5
 
-    if not DATA_PATH.exists():
-        raise FileNotFoundError(
-            f"Sales dataset not found: {DATA_PATH}"
+
+def detect_sales_anomalies(history):
+    """
+    Detect unusually high or low daily revenue using a robust median/MAD baseline.
+
+    Input:
+        [
+            {"date": "2026-12-01", "revenue": 1500.00},
+            ...
+        ]
+
+    Duplicate dates are combined before analysis. At least five distinct dates
+    are required. If the median absolute deviation is zero, a 50% deviation from
+    a positive median is used as a conservative fallback. A zero median does not
+    provide a meaningful positive-sales baseline, so no anomalies are asserted.
+    """
+    if not isinstance(history, list):
+        raise ValueError("Sales history must be a list")
+
+    daily_sales = {}
+
+    for item in history:
+        if not isinstance(item, dict):
+            raise ValueError("Each history record must be an object")
+
+        try:
+            day = date.fromisoformat(item["date"])
+            revenue = float(item["revenue"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError("Each record needs a valid date and revenue") from exc
+
+        if not math.isfinite(revenue) or revenue < 0:
+            raise ValueError("Revenue must be a finite, non-negative number")
+
+        key = day.isoformat()
+        daily_sales[key] = daily_sales.get(key, 0.0) + revenue
+
+    if len(daily_sales) < MIN_HISTORY_DAYS:
+        raise ValueError(
+            f"At least {MIN_HISTORY_DAYS} distinct days of sales history are required"
         )
 
-    df = pd.read_csv(DATA_PATH)
+    if len(daily_sales) > MAX_HISTORY_DAYS:
+        raise ValueError(
+            f"Sales history cannot exceed {MAX_HISTORY_DAYS} distinct days"
+        )
 
-    required_columns = [
-        "date",
-        "product_id",
-        "product_name",
-        "quantity"
+    ordered = [
+        {"date": day, "revenue": round(revenue, 2)}
+        for day, revenue in sorted(daily_sales.items())
     ]
-
-    for column in required_columns:
-        if column not in df.columns:
-            raise ValueError(
-                f"Missing required column: {column}"
-            )
-
-    df["date"] = pd.to_datetime(
-        df["date"], errors="coerce"
-    )
-
-    df["quantity"] = pd.to_numeric(
-        df["quantity"], errors="coerce"
-    )
-
-    df = df.dropna(
-        subset=["date", "product_id", "quantity"]
-    )
-
-    df = df[df["quantity"] >= 0]
-
-    if df.empty:
-        raise ValueError("No valid sales records found.")
-
-    return df
-
-
-def detect_sales_anomalies():
-    """Detect unusually high or low daily product sales."""
-
-    df = load_sales_data()
+    values = [item["revenue"] for item in ordered]
+    baseline = median(values)
+    absolute_deviations = [abs(value - baseline) for value in values]
+    mad = median(absolute_deviations)
 
     anomalies = []
 
-    for product_id, product_data in df.groupby("product_id"):
-
-        product_name = product_data["product_name"].iloc[0]
-
-        daily_sales = (
-            product_data.groupby("date")["quantity"]
-            .sum()
-            .sort_index()
-        )
-
-        date_range = pd.date_range(
-            start=daily_sales.index.min(),
-            end=daily_sales.index.max(),
-            freq="D"
-        )
-
-        daily_sales = daily_sales.reindex(
-            date_range,
-            fill_value=0
-        )
-
-        # Compare each day with the previous 7 days
-        rolling_mean = daily_sales.shift(1).rolling(
-            window=LOOKBACK_DAYS
-        ).mean()
-
-        rolling_std = daily_sales.shift(1).rolling(
-            window=LOOKBACK_DAYS
-        ).std(ddof=0)
-
-        for date in daily_sales.index:
-
-            mean = rolling_mean.loc[date]
-            std = rolling_std.loc[date]
-            actual = daily_sales.loc[date]
-
-            if pd.isna(mean) or pd.isna(std):
+    if mad > 0:
+        method = "median_absolute_deviation"
+        for item in ordered:
+            score = 0.6745 * (item["revenue"] - baseline) / mad
+            if abs(score) <= MODIFIED_Z_SCORE_THRESHOLD:
                 continue
 
-            if std == 0:
+            difference = item["revenue"] - baseline
+            anomalies.append(_format_anomaly(
+                item, baseline, difference, score, method
+            ))
+    elif baseline > 0:
+        method = "median_percentage_deviation_fallback"
+        threshold = max(baseline * ZERO_MAD_RELATIVE_THRESHOLD, 1.0)
+
+        for item in ordered:
+            difference = item["revenue"] - baseline
+            if abs(difference) <= threshold:
                 continue
 
-            z_score = (actual - mean) / std
-
-            if abs(z_score) >= ANOMALY_THRESHOLD:
-
-                anomaly_type = (
-                    "HIGH_SALES"
-                    if z_score > 0
-                    else "LOW_SALES"
-                )
-
-                anomalies.append({
-                    "date": date.strftime("%Y-%m-%d"),
-                    "product_id": product_id,
-                    "product_name": product_name,
-                    "actual_quantity": int(actual),
-                    "expected_quantity": round(mean, 2),
-                    "z_score": round(float(z_score), 2),
-                    "anomaly_type": anomaly_type
-                })
-
-    return anomalies
-
-
-if __name__ == "__main__":
-
-    results = detect_sales_anomalies()
-
-    print("\nSALES ANOMALY DETECTION")
-    print("-----------------------")
-
-    print("Total anomalies detected:", len(results))
-
-    if results:
-        print("\nANOMALY DETAILS:")
-        print(
-            pd.DataFrame(results).to_string(index=False)
-        )
+            score = difference / threshold
+            anomalies.append(_format_anomaly(
+                item, baseline, difference, score, method
+            ))
     else:
-        print("\nNo unusual sales patterns detected.")
+        method = "insufficient_positive_baseline"
+
+    return {
+        "method": method,
+        "observations": len(ordered),
+        "baseline_revenue": round(baseline, 2),
+        "anomaly_count": len(anomalies),
+        "anomalies": anomalies,
+        "note": (
+            "Anomalies are statistical outliers relative to the supplied daily "
+            "revenue history; they should be reviewed before business action."
+        )
+    }
+
+
+def _format_anomaly(item, baseline, difference, score, method):
+    direction = "spike" if difference > 0 else "drop"
+    severity = "high" if abs(score) >= 7 else "medium"
+
+    return {
+        "date": item["date"],
+        "revenue": round(item["revenue"], 2),
+        "baseline_revenue": round(baseline, 2),
+        "deviation": round(difference, 2),
+        "score": round(score, 2),
+        "type": f"revenue_{direction}",
+        "severity": severity,
+        "method": method
+    }
