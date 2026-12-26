@@ -1,71 +1,334 @@
+
 import { useState } from 'react';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import Panel from '../../components/ui/Panel.jsx';
 import DataTable from '../../components/ui/DataTable.jsx';
 import { AsyncBoundary } from '../../components/ui/States.jsx';
 import { useAsync } from '../../lib/useAsync.js';
-import { getReports, exportSalesCsv } from '../../api/services.js';
+import {
+  getReports,
+  getExpenseReport,
+  getInventoryValuation,
+  getProductPerformance,
+  exportSalesCsv,
+  exportExpensesCsv,
+  exportInventoryValuationCsv,
+  exportProductPerformanceCsv,
+} from '../../api/services.js';
 import { money, number } from '../../lib/format.js';
-import { useAuth } from '../../auth/AuthContext.jsx';
-
-const PERIODS = [
-  { id: 'daily', label: 'Daily (last 7 days)' },
-  { id: 'weekly', label: 'Weekly (last 4 weeks)' },
-  { id: 'monthly', label: 'Monthly (2026)' },
-];
 
 export default function ReportsPage() {
-  const { user } = useAuth();
-  const [period, setPeriod] = useState('monthly');
-  const [exporting, setExporting] = useState(false);
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [exporting, setExporting] = useState('');
   const [exportError, setExportError] = useState('');
 
-  const handleExport = async () => {
-    setExporting(true);
+  const state = useAsync(
+    async () => {
+      const filters = { startDate, endDate };
+
+      const [
+        financial,
+        expenses,
+        inventory,
+        performance,
+      ] = await Promise.all([
+        getReports('all'),
+        getExpenseReport(filters),
+        getInventoryValuation(),
+        getProductPerformance(filters),
+      ]);
+
+      return {
+        financial: financial?.[0] ?? {},
+        expenses,
+        inventory,
+        performance,
+      };
+    },
+    [startDate, endDate]
+  );
+
+  const report = state.data ?? {};
+  const summary = report.expenses?.summary ?? {};
+  const inventorySummary = report.inventory?.summary ?? {};
+
+  const expenseColumns = [
+    { key: 'category', label: 'Category' },
+    {
+      key: 'total',
+      label: 'Total amount',
+      align: 'right',
+      render: (row) => money(row.total),
+    },
+    {
+      key: 'expense_count',
+      label: 'Records',
+      align: 'right',
+      render: (row) => number(row.expense_count),
+    },
+  ];
+
+  const monthlyColumns = [
+    { key: 'month', label: 'Month' },
+    {
+      key: 'total',
+      label: 'Expenses',
+      align: 'right',
+      render: (row) => money(row.total),
+    },
+    {
+      key: 'expense_count',
+      label: 'Records',
+      align: 'right',
+      render: (row) => number(row.expense_count),
+    },
+  ];
+
+  const inventoryColumns = [
+    { key: 'product_name', label: 'Product' },
+    { key: 'sku', label: 'SKU' },
+    {
+      key: 'quantity',
+      label: 'Quantity',
+      align: 'right',
+      render: (row) => number(row.quantity),
+    },
+    {
+      key: 'stock_value',
+      label: 'Stock value',
+      align: 'right',
+      render: (row) => money(row.stock_value),
+    },
+    {
+      key: 'is_low_stock',
+      label: 'Stock status',
+      render: (row) => row.is_low_stock ? 'Low stock' : 'Normal',
+    },
+  ];
+
+  const performanceColumns = [
+    { key: 'product_name', label: 'Product' },
+    {
+      key: 'units_sold',
+      label: 'Units sold',
+      align: 'right',
+      render: (row) => number(row.units_sold),
+    },
+    {
+      key: 'net_revenue',
+      label: 'Net revenue',
+      align: 'right',
+      render: (row) => money(row.net_revenue),
+    },
+    {
+      key: 'estimated_gross_profit',
+      label: 'Estimated gross profit',
+      align: 'right',
+      render: (row) => money(row.estimated_gross_profit),
+    },
+  ];
+
+  async function handleExport(name, action) {
+    setExporting(name);
     setExportError('');
+
     try {
-      await exportSalesCsv(user?.businessId);
+      await action();
     } catch (error) {
       setExportError(error.message || 'CSV export failed.');
     } finally {
-      setExporting(false);
+      setExporting('');
     }
-  };
-  const state = useAsync(() => getReports(period), [period]);
+  }
 
-  const columns = [
-    { key: 'period', label: 'Period' },
-    { key: 'revenue', label: 'Revenue', align: 'right', render: (r) => money(r.revenue) },
-    { key: 'expenses', label: 'Expenses', align: 'right', render: (r) => money(r.expenses) },
-    { key: 'profit', label: 'Profit', align: 'right', render: (r) => money(r.profit) },
-    { key: 'orders', label: 'Orders', align: 'right', render: (r) => number(r.orders) },
-  ];
+  function resetDates() {
+    setStartDate('');
+    setEndDate('');
+  }
 
   return (
     <>
       <PageHeader
         title="Reports"
-        description="Revenue, expenses and profit by period."
-        actions={
-          <>
-            <label className="field inline">
-              <span className="sr-only">Period</span>
-              <select value={period} onChange={(e) => setPeriod(e.target.value)}>
-                {PERIODS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-              </select>
-            </label>
-            <button className="btn" onClick={handleExport} disabled={exporting}>
-              {exporting ? 'Exporting...' : 'Export CSV'}
-            </button>
-          </>
-        }
+        description="Business financial and operational reports."
       />
-      {exportError && <p role="alert">{exportError}</p>}
-      <Panel title="Summary">
-        <AsyncBoundary status={state.status} error={state.error} onRetry={state.reload}>
-          <DataTable columns={columns} rows={state.data ?? []} rowKey="period" />
-        </AsyncBoundary>
+
+      <Panel title="Report date range">
+        <div className="grid-2">
+          <label className="field">
+            <span>Start date</span>
+            <input
+              type="date"
+              value={startDate}
+              onChange={(event) => setStartDate(event.target.value)}
+            />
+          </label>
+
+          <label className="field">
+            <span>End date</span>
+            <input
+              type="date"
+              min={startDate || undefined}
+              value={endDate}
+              onChange={(event) => setEndDate(event.target.value)}
+            />
+          </label>
+        </div>
+
+        <button
+          type="button"
+          className="btn"
+          onClick={resetDates}
+        >
+          Clear dates
+        </button>
       </Panel>
+
+      {exportError && (
+        <div className="alert" role="alert">
+          {exportError}
+        </div>
+      )}
+
+      <AsyncBoundary
+        status={state.status}
+        error={state.error}
+        onRetry={state.reload}
+      >
+        <div className="grid-2">
+          <Panel title="Financial summary" className="span-2">
+            <div className="grid-2">
+              <div>
+                <span>Revenue</span>
+                <h3>{money(report.financial?.revenue ?? 0)}</h3>
+              </div>
+
+              <div>
+                <span>Expenses</span>
+                <h3>{money(report.financial?.expenses ?? 0)}</h3>
+              </div>
+
+              <div>
+                <span>Estimated profit</span>
+                <h3>{money(report.financial?.profit ?? 0)}</h3>
+              </div>
+
+              <div>
+                <span>Orders</span>
+                <h3>{number(report.financial?.orders ?? 0)}</h3>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="btn"
+              disabled={Boolean(exporting)}
+              onClick={() => handleExport('sales', exportSalesCsv)}
+            >
+              {exporting === 'sales' ? 'Exporting...' : 'Export sales CSV'}
+            </button>
+          </Panel>
+
+          <Panel title="Expense summary">
+            <h3>{money(summary.total ?? 0)}</h3>
+            <p>{number(summary.expense_count ?? 0)} expense records</p>
+
+            <DataTable
+              columns={expenseColumns}
+              rows={report.expenses?.by_category ?? []}
+              rowKey="category"
+            />
+
+            <button
+              type="button"
+              className="btn"
+              disabled={Boolean(exporting)}
+              onClick={() => handleExport(
+                'expenses',
+                () => exportExpensesCsv({ startDate, endDate })
+              )}
+            >
+              {exporting === 'expenses' ? 'Exporting...' : 'Export expenses CSV'}
+            </button>
+          </Panel>
+
+          <Panel title="Monthly expense summary">
+            <DataTable
+              columns={monthlyColumns}
+              rows={report.expenses?.monthly_summary ?? []}
+              rowKey="month"
+            />
+          </Panel>
+
+          <Panel title="Inventory valuation" className="span-2">
+            <div className="grid-2">
+              <div>
+                <span>Stock value</span>
+                <h3>{money(inventorySummary.total_inventory_value ?? 0)}</h3>
+              </div>
+
+              <div>
+                <span>Retail value</span>
+                <h3>{money(inventorySummary.total_retail_value ?? 0)}</h3>
+              </div>
+
+              <div>
+                <span>Products</span>
+                <h3>{number(inventorySummary.product_count ?? 0)}</h3>
+              </div>
+
+              <div>
+                <span>Low-stock products</span>
+                <h3>{number(inventorySummary.low_stock_count ?? 0)}</h3>
+              </div>
+            </div>
+
+            <DataTable
+              columns={inventoryColumns}
+              rows={report.inventory?.products ?? []}
+              rowKey="product_id"
+            />
+
+            <button
+              type="button"
+              className="btn"
+              disabled={Boolean(exporting)}
+              onClick={() => handleExport(
+                'inventory',
+                exportInventoryValuationCsv
+              )}
+            >
+              {exporting === 'inventory'
+                ? 'Exporting...'
+                : 'Export inventory CSV'}
+            </button>
+          </Panel>
+
+          <Panel title="Product performance" className="span-2">
+            <DataTable
+              columns={performanceColumns}
+              rows={report.performance?.products ?? []}
+              rowKey="product_id"
+            />
+
+            <button
+              type="button"
+              className="btn"
+              disabled={Boolean(exporting)}
+              onClick={() => handleExport(
+                'performance',
+                () => exportProductPerformanceCsv({ startDate, endDate })
+              )}
+            >
+              {exporting === 'performance'
+                ? 'Exporting...'
+                : 'Export product performance CSV'}
+            </button>
+          </Panel>
+        </div>
+      </AsyncBoundary>
     </>
   );
 }
+
