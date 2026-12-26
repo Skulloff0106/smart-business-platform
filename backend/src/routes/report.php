@@ -1,10 +1,10 @@
 <?php
 
-require_once __DIR__ . '/../Controllers/ReportController.php';
-require_once __DIR__ . '/../Middleware/AuthMiddleware.php';
+require_once __DIR__ . '/../controllers/ReportController.php';
+require_once __DIR__ . '/../middleware/AuthMiddleware.php';
 
-$method = $_SERVER['REQUEST_METHOD'];
-$uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+$uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 
 $userId = AuthMiddleware::authenticate();
 
@@ -19,7 +19,7 @@ if ($method !== 'GET') {
 
 if (
     preg_match(
-        '#^/api/businesses/([0-9]+)/reports/(sales|financial-summary|sales/export)$#',
+        '#^/api/businesses/([0-9]+)/reports/(sales|financial-summary|expenses|inventory-valuation|product-performance|sales/export|expenses/export|inventory-valuation/export|product-performance/export)$#',
         $uri,
         $matches
     )
@@ -35,18 +35,49 @@ if (
 
     $reportController = new ReportController();
 
-    if ($reportType === 'sales/export') {
-        $reportController->exportSalesCsv($businessId);
-    } elseif ($reportType === 'sales') {
-        $reportController->sales($businessId);
-    } else {
-        $reportController->financialSummary($businessId);
+    switch ($reportType) {
+        case 'sales':
+            $reportController->sales($businessId);
+            break;
+
+        case 'financial-summary':
+            $reportController->financialSummary($businessId);
+            break;
+
+        case 'expenses':
+            $reportController->expenseReport($businessId);
+            break;
+
+        case 'inventory-valuation':
+            $reportController->inventoryValuation($businessId);
+            break;
+
+        case 'product-performance':
+            $reportController->productPerformance($businessId);
+            break;
+
+        case 'sales/export':
+            $reportController->exportSalesCsv($businessId);
+            break;
+
+        case 'expenses/export':
+            $reportController->exportExpensesCsv($businessId);
+            break;
+
+        case 'inventory-valuation/export':
+            $reportController->exportInventoryValuationCsv($businessId);
+            break;
+
+        case 'product-performance/export':
+            $reportController->exportProductPerformanceCsv($businessId);
+            break;
     }
 
-} else {
-    http_response_code(404);
-    echo json_encode([
-        "success" => false,
-        "message" => "Report route not found"
-    ]);
+    exit;
 }
+
+http_response_code(404);
+echo json_encode([
+    "success" => false,
+    "message" => "Report route not found"
+]);
