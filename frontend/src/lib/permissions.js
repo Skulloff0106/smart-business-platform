@@ -33,6 +33,18 @@ const ROLE_FEATURES = {
   ],
 };
 
+// Where each role lands after sign-in. Employees cannot open the dashboard.
+export const HOME_BY_ROLE = {
+  owner: '/dashboard',
+  manager: '/dashboard',
+  employee: '/attendance',
+};
+
+export function homeFor(role) {
+  const normalizedRole = String(role ?? '').trim().toLowerCase();
+  return HOME_BY_ROLE[normalizedRole] ?? '/dashboard';
+}
+
 export function canAccess(role, feature) {
   const normalizedRole = String(role ?? '')
     .trim()

@@ -26,6 +26,7 @@ export default function Topbar() {
             Employees
           </button>
         )}
+        <button type="button" className="btn ghost" onClick={() => navigate('/account/password')}>Change password</button>
         <span className="role-pill">{user.role}</span>
         <span>{user.name}</span>
         <button className="btn ghost" onClick={onSignOut}>Sign out</button>

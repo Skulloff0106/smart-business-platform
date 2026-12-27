@@ -60,7 +60,7 @@ export default function InventoryPage() {
   return (
     <>
       <PageHeader title="Inventory" description="Stock levels, reorder points and value on hand." />
-      <div className="grid-2">
+      <div className="grid-2 is-equal">
         <Panel title="Products" className="span-2">
           <AsyncBoundary status={state.status} error={state.error} onRetry={state.reload}>
             <DataTable columns={columns} rows={state.data ?? []} rowKey="id" />
@@ -90,7 +90,7 @@ export default function InventoryPage() {
                 <input type="number" min="0" step="0.01" value={form.price} onChange={set('price')} /></label>
             </div>
             {error && <div className="alert" role="alert">{error}</div>}
-            <button className="btn primary" disabled={saving}>{saving ? 'Saving…' : 'Add product'}</button>
+            <button className="btn primary btn-block" disabled={saving}>{saving ? 'Saving…' : 'Add product'}</button>
           </form>
         </Panel>
       </div>

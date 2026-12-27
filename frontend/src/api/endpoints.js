@@ -5,6 +5,8 @@ export const endpoints = {
   logout: '/logout',
   businesses: '/businesses',
   createBusiness: '/businesses',
+  // PROPOSED: backend must provide these paths (see README handoff).
+  changePassword: '/account/password',
 };
 
 export const businessPath = (businessId, resource = '') => {
