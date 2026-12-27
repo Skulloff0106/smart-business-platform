@@ -120,33 +120,102 @@ class ExpenseController
         ]];
     }
 
-    // List expenses for a business
-    public function index($businessId)
-    {
-        try {
-            $sql = "SELECT id, business_id, category, description, amount,
-                           expense_date, payment_method, reference,
-                           created_by, created_at, updated_at
-                    FROM expenses
-                    WHERE business_id = :business_id
-                    ORDER BY expense_date DESC, id DESC";
+// List expenses with search, filters and pagination
+public function index($businessId)
+{
+    try {
+        $search = trim($_GET['search'] ?? '');
+        $category = trim($_GET['category'] ?? '');
+        $startDate = $_GET['start_date'] ?? '';
+        $endDate = $_GET['end_date'] ?? '';
 
-            $stmt = $this->conn->prepare($sql);
-            $stmt->execute([':business_id' => $businessId]);
+        $page = max(1, (int) ($_GET['page'] ?? 1));
+        $perPage = (int) ($_GET['per_page'] ?? 10);
+        $perPage = max(1, min(100, $perPage));
 
-            $expenses = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        foreach (['start_date' => $startDate, 'end_date' => $endDate] as $field => $value) {
+            if ($value !== '') {
+                $date = DateTime::createFromFormat('!Y-m-d', $value);
 
-            $this->respond(200, [
-                "success" => true,
-                "count" => count($expenses),
-                "expenses" => $expenses
-            ]);
-        } catch (PDOException $e) {
-            $this->respond(500, [
-                "success" => false,
-                "message" => "Unable to retrieve expenses"
-            ]);
+                if (!$date || $date->format('Y-m-d') !== $value) {
+                    $this->respond(400, [
+                        "success" => false,
+                        "message" => "Invalid {$field}. Use YYYY-MM-DD format."
+                    ]);
+                    return;
+                }
+            }
         }
+
+        if ($startDate !== '' && $endDate !== '' && $startDate > $endDate) {
+            $this->respond(400, [
+                "success" => false,
+                "message" => "Start date cannot be after end date"
+            ]);
+            return;
+        }
+
+        $where = ["business_id = :business_id"];
+        $params = [':business_id' => $businessId];
+
+              if ($search !== '') {
+            $where[] = "(category LIKE :search_category OR description LIKE :search_description)";
+            $params[':search_category'] = '%' . $search . '%';
+            $params[':search_description'] = '%' . $search . '%';
+        }
+
+        if ($category !== '') {
+            $where[] = "category = :category";
+            $params[':category'] = $category;
+        }
+
+        if ($startDate !== '') {
+            $where[] = "expense_date >= :start_date";
+            $params[':start_date'] = $startDate;
+        }
+
+        if ($endDate !== '') {
+            $where[] = "expense_date <= :end_date";
+            $params[':end_date'] = $endDate;
+        }
+
+        $whereSql = implode(' AND ', $where);
+
+        $countSql = "SELECT COUNT(*) FROM expenses WHERE {$whereSql}";
+        $countStmt = $this->conn->prepare($countSql);
+        $countStmt->execute($params);
+        $total = (int) $countStmt->fetchColumn();
+
+        $offset = ($page - 1) * $perPage;
+
+        $sql = "SELECT id, business_id, category, description, amount,
+                       expense_date, payment_method, reference,
+                       created_by, created_at, updated_at
+                FROM expenses
+                WHERE {$whereSql}
+                ORDER BY expense_date DESC, id DESC
+                LIMIT {$perPage} OFFSET {$offset}";
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute($params);
+
+        $expenses = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $this->respond(200, [
+            "success" => true,
+            "count" => count($expenses),
+            "total" => $total,
+            "page" => $page,
+            "per_page" => $perPage,
+            "total_pages" => (int) ceil($total / $perPage),
+            "expenses" => $expenses
+        ]);
+    } catch (PDOException $e) {
+        $this->respond(500, [
+            "success" => false,
+            "message" => "Unable to retrieve expenses"
+        ]);
+    }
     }
 
     // Show one expense belonging to a business
