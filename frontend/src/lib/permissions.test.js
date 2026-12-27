@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { canAccess } from './permissions.js';
+import { canAccess, homeFor } from './permissions.js';
 import { money, withGst } from './format.js';
 
 describe('canAccess', () => {
@@ -23,4 +23,11 @@ describe('format helpers', () => {
     expect(withGst(1000).tax).toBeCloseTo(180);
     expect(withGst(1000).total).toBeCloseTo(1180);
   });
+});
+
+it('employees land on attendance after sign-in, managers and owners on dashboard', () => {
+  expect(homeFor('employee')).toBe('/attendance');
+  expect(homeFor('Employee')).toBe('/attendance');
+  expect(homeFor('manager')).toBe('/dashboard');
+  expect(homeFor('owner')).toBe('/dashboard');
 });

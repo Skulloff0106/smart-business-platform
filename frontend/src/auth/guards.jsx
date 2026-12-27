@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './AuthContext.jsx';
-import { canAccess } from '../lib/permissions.js';
+import { canAccess, homeFor } from '../lib/permissions.js';
 import { EmptyState } from '../components/ui/States.jsx';
 
 export function RequireAuth({ children, allowNoBusiness = false }) {
@@ -18,6 +18,11 @@ export function RequireAuth({ children, allowNoBusiness = false }) {
     );
   }
 
+  // Temporary-password logins must set a new password before using the app.
+  if (user.mustChangePassword && location.pathname !== '/account/password') {
+    return <Navigate to="/account/password" replace />;
+  }
+
   if (!allowNoBusiness && !user.businessId) {
     return <Navigate to="/onboarding" replace />;
   }
@@ -31,7 +36,7 @@ export function GuestOnly({ children }) {
   if (user) {
     return (
       <Navigate
-        to={user.businessId ? '/dashboard' : '/onboarding'}
+        to={user.businessId ? homeFor(user.role) : '/onboarding'}
         replace
       />
     );

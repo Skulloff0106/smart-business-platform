@@ -13,6 +13,7 @@ import AttendancePage from './features/attendance/AttendancePage.jsx';
 import EmployeesPage from './features/employees/EmployeesPage.jsx';
 import AiPage from './features/ai/AiPage.jsx';
 import ReportsPage from './features/reports/ReportsPage.jsx';
+import ChangePasswordPage from './features/account/ChangePasswordPage.jsx';
 
 export default function App() {
   return (
@@ -31,6 +32,7 @@ export default function App() {
         <Route path="employees" element={<RequireFeature feature="employees"><EmployeesPage /></RequireFeature>} />
         <Route path="ai" element={<RequireFeature feature="ai"><AiPage /></RequireFeature>} />
         <Route path="reports" element={<RequireFeature feature="reports"><ReportsPage /></RequireFeature>} />
+        <Route path="account/password" element={<ChangePasswordPage />} />
         <Route path="*" element={<EmptyState title="Page not found" body="Choose a section from the sidebar." />} />
       </Route>
     </Routes>

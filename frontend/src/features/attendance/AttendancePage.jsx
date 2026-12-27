@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import Panel from '../../components/ui/Panel.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
-import { checkIn, checkOut, getAttendance, markAttendance } from '../../api/services.js';
+import { checkIn, checkOut, getAttendance } from '../../api/services.js';
 
 const today = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; };
 const statusLabels = {
@@ -27,14 +27,17 @@ function duration(minutes = 0) {
 
 export default function AttendancePage() {
   const { user } = useAuth();
-  const isManager = ['owner', 'manager'].includes(String(user?.role || '').toLowerCase());
+  const role = String(user?.role || '').toLowerCase();
+  // Owners and managers view attendance only. Employees check themselves in and out.
+  const isOwner = role === 'owner';
+  const isManager = role === 'manager';
+  const canSelfCheck = !isOwner && !isManager;
   const [date, setDate] = useState(today);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
-  const [drafts, setDrafts] = useState({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -42,9 +45,6 @@ export default function AttendancePage() {
     try {
       const result = await getAttendance(date);
       setData(result);
-      setDrafts(Object.fromEntries((result.attendance || []).map((row) => [
-        row.user_id, { status: row.status === 'NOT_MARKED' ? 'PRESENT' : row.status, notes: row.notes || '' },
-      ])));
     } catch (err) {
       setError(err.response?.data?.message || err.message || 'Unable to load attendance.');
     } finally {
@@ -81,13 +81,6 @@ export default function AttendancePage() {
     }
   }
 
-  function updateDraft(userId, key, value) {
-    setDrafts((current) => ({
-      ...current,
-      [userId]: { ...current[userId], [key]: value },
-    }));
-  }
-
   return (
     <>
       <PageHeader
@@ -102,23 +95,13 @@ export default function AttendancePage() {
             <span>Attendance date</span>
             <input type="date" value={date} max={today()} onChange={(event) => setDate(event.target.value)} />
           </label>
-          {!isManager && isToday && (
+          {canSelfCheck && isToday && (
             <div className="attendance-actions">
               <button className="btn primary" type="button" disabled={busy || Boolean(self?.check_in)} onClick={() => runAction(() => checkIn(date))}>
                 {self?.check_in ? `Checked in ${time(self.check_in)}` : 'Check in'}
               </button>
               <button className="btn" type="button" disabled={busy || !self?.check_in || Boolean(self?.check_out)} onClick={() => runAction(() => checkOut(date))}>
                 {self?.check_out ? `Checked out ${time(self.check_out)}` : 'Check out'}
-              </button>
-            </div>
-          )}
-          {isManager && isToday && (
-            <div className="attendance-actions">
-              <button className="btn primary" type="button" disabled={busy || Boolean(self?.check_in)} onClick={() => runAction(() => checkIn(date))}>
-                {self?.check_in ? `Checked in ${time(self.check_in)}` : 'My check-in'}
-              </button>
-              <button className="btn" type="button" disabled={busy || !self?.check_in || Boolean(self?.check_out)} onClick={() => runAction(() => checkOut(date))}>
-                {self?.check_out ? `Checked out ${time(self.check_out)}` : 'My check-out'}
               </button>
             </div>
           )}
@@ -137,7 +120,7 @@ export default function AttendancePage() {
         </div>
       </Panel>
 
-      <Panel title={isManager ? 'Employee attendance records' : 'My attendance'}>
+      <Panel title={isOwner || isManager ? 'Employee attendance records' : 'My attendance'}>
         {loading ? <div className="state">Loading attendance…</div> : rows.length === 0 ? (
           <div className="state">No employee records found for this business.</div>
         ) : (
@@ -146,13 +129,10 @@ export default function AttendancePage() {
               <thead>
                 <tr>
                   <th>Employee</th><th>Status</th><th>Check-in</th><th>Check-out</th><th>Working time</th>
-                  {isManager && <th>Update status</th>}
                 </tr>
               </thead>
               <tbody>
                 {rows.map((row) => {
-                  const draft = drafts[row.user_id] || { status: 'PRESENT', notes: '' };
-                  const ownRow = Number(row.user_id) === Number(user?.id);
                   return (
                     <tr key={row.user_id}>
                       <td>
@@ -163,24 +143,6 @@ export default function AttendancePage() {
                       <td>{time(row.check_in)}</td>
                       <td>{time(row.check_out)}</td>
                       <td>{duration(row.worked_minutes)}</td>
-                      {isManager && (
-                        <td>
-                          <div className="attendance-edit">
-                            <select aria-label={`Status for ${row.name}`} value={draft.status} onChange={(event) => updateDraft(row.user_id, 'status', event.target.value)}>
-                              <option value="PRESENT">Present</option>
-                              <option value="ABSENT">Absent</option>
-                              <option value="LATE">Late</option>
-                              <option value="ON_LEAVE">On leave</option>
-                            </select>
-                            <button
-                              className="btn small"
-                              type="button"
-                              disabled={busy}
-                              onClick={() => runAction(() => markAttendance({ userId: row.user_id, date, ...draft }))}
-                            >Save</button>
-                          </div>
-                        </td>
-                      )}
                     </tr>
                   );
                 })}
@@ -190,9 +152,9 @@ export default function AttendancePage() {
         )}
       </Panel>
       <p className="muted attendance-footnote">
-        {isManager
-          ? 'Owners and managers can update daily employee statuses. Employees can view their own records and record their check-in and check-out.'
-          : 'Your attendance history and daily working time are shown here.'}
+        {isOwner || isManager
+          ? 'Employees record their own check-in and check-out. Attendance records are view-only here.'
+          : 'Record your check-in and check-out each day. Your attendance history and working time are shown here.'}
       </p>
     </>
   );
