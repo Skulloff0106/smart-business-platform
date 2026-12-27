@@ -118,7 +118,15 @@ class AIRequestHandler(BaseHTTPRequestHandler):
                     **result
                 })
 
-        except ProviderError:
+        except ProviderError as exc:
+            cause = exc.__cause__
+            print(
+                "NEXORA_PROVIDER_ERROR",
+                "error_type=", type(exc).__name__,
+                "cause_type=", type(cause).__name__ if cause else "none",
+                "http_status=", getattr(cause, "code", "none"),
+                flush=True
+            )
             self.send_json(503, {"success": False, "message": "AI provider unavailable or not configured"})
 
         except (ValueError, TypeError, json.JSONDecodeError) as error:
