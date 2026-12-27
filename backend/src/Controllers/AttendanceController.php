@@ -86,7 +86,7 @@ class AttendanceController
             $summary[$key]++;
         }
 
-        $this->respond(200, ['success' => true, 'date' => $date, 'summary' => $summary, 'attendance' => $rows, 'can_manage' => $isManager]);
+        $this->respond(200, ['success' => true, 'date' => $date, 'summary' => $summary, 'attendance' => $rows, 'can_manage' => false, 'can_self_check' => ($role === 'employee')]);
     }
 
     public function mark(int $businessId, int $userId): void

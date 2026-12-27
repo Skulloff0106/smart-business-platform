@@ -54,6 +54,12 @@ if ($method === "GET" && $uri === "/api/health") {
     require_once __DIR__ . '/../src/routes/business.php';
 
 } elseif (
+    $method === "POST" &&
+    $uri === "/api/account/password"
+) {
+
+    require_once __DIR__ . '/../src/routes/account.php';
+} elseif (
     $method === "GET" &&
     $uri === "/api/profile"
 ) {
@@ -102,7 +108,7 @@ if ($method === "GET" && $uri === "/api/health") {
     require_once __DIR__ . '/../src/routes/invoice.php';
 
 } elseif (
-    preg_match('#^/api/businesses/[0-9]+/employees(?:/(?:[0-9]+|import|preview-xlsx))?$#', $uri) &&
+    preg_match('#^/api/businesses/[0-9]+/employees(?:/(?:[0-9]+(?:/reset-password)?|import|preview-xlsx))?$#', $uri) &&
     in_array($method, ["GET", "POST", "PUT"], true)
 ) {
 

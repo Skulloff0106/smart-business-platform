@@ -68,7 +68,7 @@ class EmployeeController
             }
 
             $temporaryPassword = bin2hex(random_bytes(6)) . 'A!';
-            $insert = $this->conn->prepare('INSERT INTO users (name,email,password_hash) VALUES (:name,:email,:password_hash)');
+            $insert = $this->conn->prepare('INSERT INTO users (name,email,password_hash,must_change_password) VALUES (:name,:email,:password_hash,1)');
             $insert->execute([':name'=>$row['name'],':email'=>$row['email'],':password_hash'=>password_hash($temporaryPassword, PASSWORD_DEFAULT)]);
             $userId = (int)$this->conn->lastInsertId();
 
@@ -139,7 +139,7 @@ class EmployeeController
             try {
                 $this->conn->beginTransaction();
                 $password = bin2hex(random_bytes(6)).'A!';
-                $user = $this->conn->prepare('INSERT INTO users (name,email,password_hash) VALUES (:name,:email,:password_hash)');
+                $user = $this->conn->prepare('INSERT INTO users (name,email,password_hash,must_change_password) VALUES (:name,:email,:password_hash,1)');
                 $user->execute([':name'=>$row['name'],':email'=>$row['email'],':password_hash'=>password_hash($password,PASSWORD_DEFAULT)]);
                 $userId = (int)$this->conn->lastInsertId();
                 $membership = $this->conn->prepare('INSERT INTO business_users (business_id,user_id,role) VALUES (:business_id,:user_id,:role)');
@@ -211,5 +211,75 @@ class EmployeeController
             $rows[]=['name'=>$assoc['name']??'','email'=>$assoc['email']??'','role'=>$assoc['role']??'Employee'];
         }
         $this->respond(200,['success'=>true,'employees'=>$rows]);
+    }
+    public function resetPassword(int $businessId, int $employeeId): void
+    {
+        try {
+            $this->conn->beginTransaction();
+
+            $member = $this->conn->prepare(
+                "SELECT bu.user_id
+                 FROM business_users bu
+                 WHERE bu.business_id = :business_id
+                   AND bu.user_id = :user_id
+                   AND LOWER(TRIM(bu.role)) <> 'owner'
+                 LIMIT 1
+                 FOR UPDATE"
+            );
+
+            $member->execute([
+                ':business_id' => $businessId,
+                ':user_id' => $employeeId
+            ]);
+
+            if (!$member->fetchColumn()) {
+                $this->conn->rollBack();
+                $this->respond(404, [
+                    'success' => false,
+                    'message' => 'Employee not found in this business'
+                ]);
+                return;
+            }
+
+            $temporaryPassword = bin2hex(random_bytes(16)) . 'N!';
+            $passwordHash = password_hash($temporaryPassword, PASSWORD_DEFAULT);
+
+            $update = $this->conn->prepare(
+                'UPDATE users
+                 SET password_hash = :password_hash,
+                     must_change_password = 1,
+                     password_changed_at = NULL
+                 WHERE id = :id'
+            );
+
+            $update->execute([
+                ':password_hash' => $passwordHash,
+                ':id' => $employeeId
+            ]);
+
+            $revoke = $this->conn->prepare(
+                'DELETE FROM personal_access_tokens WHERE user_id = :user_id'
+            );
+            $revoke->execute([':user_id' => $employeeId]);
+
+            $this->conn->commit();
+
+            $this->respond(200, [
+                'success' => true,
+                'message' => 'Temporary password generated. Share it securely.',
+                'temporary_password' => $temporaryPassword
+            ]);
+        } catch (Throwable $e) {
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
+
+            error_log('Employee password reset error: ' . $e->getMessage());
+
+            $this->respond(500, [
+                'success' => false,
+                'message' => 'Could not reset employee password'
+            ]);
+        }
     }
 }
