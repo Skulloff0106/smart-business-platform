@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 
 require_once __DIR__ . '/../Controllers/AssistantController.php';
 require_once __DIR__ . '/../Middleware/AuthMiddleware.php';

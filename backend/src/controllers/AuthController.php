@@ -197,7 +197,7 @@ class AuthController
         $email = strtolower(trim($data['email']));
 
         try {
-            $sql = "SELECT id, name, email, password_hash
+            $sql = "SELECT id, name, email, password_hash, must_change_password
                     FROM users
                     WHERE email = :email
                     LIMIT 1";
@@ -228,7 +228,8 @@ class AuthController
                 'user' => [
                     'id' => $user['id'],
                     'name' => $user['name'],
-                    'email' => $user['email']
+                    'email' => $user['email'],
+                    'must_change_password' => (bool)$user['must_change_password']
                 ]
             ]);
 
