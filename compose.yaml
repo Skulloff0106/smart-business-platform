@@ -1,14 +1,18 @@
 
 services:
+  # Optional local MySQL fallback.
+  # Start with: docker compose --profile local-db up -d
   mysql:
     image: mysql:8.4
     container_name: smart-business-mysql
+    profiles:
+      - local-db
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-smart_business}
       MYSQL_USER: ${MYSQL_USER:-smart_user}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-}
     ports:
       - "3306:3306"
     volumes:
@@ -28,20 +32,20 @@ services:
     working_dir: /workspace
     volumes:
       - ./backend:/workspace
+      - ./secrets/tidb-ca.pem:/run/secrets/tidb-ca.pem:ro
     ports:
       - "8000:8000"
     command: php -S 0.0.0.0:8000 -t public public/index.php
     environment:
       APP_ENV: development
-      DB_HOST: mysql
-      DB_PORT: 3306
-      DB_DATABASE: ${MYSQL_DATABASE:-smart_business}
-      DB_USERNAME: ${MYSQL_USER:-smart_user}
-      DB_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      DB_HOST: ${DB_HOST:?Set DB_HOST in .env}
+      DB_PORT: ${DB_PORT:-4000}
+      DB_DATABASE: ${DB_DATABASE:-smart_business}
+      DB_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in .env}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      DB_SSL_CA: /run/secrets/tidb-ca.pem
       AI_SERVICE_URL: http://ai-service:8001
     depends_on:
-      mysql:
-        condition: service_healthy
       ai-service:
         condition: service_healthy
     restart: unless-stopped
