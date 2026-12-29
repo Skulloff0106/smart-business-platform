@@ -1,249 +1,272 @@
-# Unified AI-Powered Business Intelligence & Extensible Data Platform
+# NEXORA — AI-Powered Business Intelligence & Business Management Platform
 
-An intelligent, modular Business Intelligence (BI) and business management platform designed to help small and medium-sized businesses manage operations, understand performance, predict future trends and make smarter decisions.
+NEXORA is a modular business management and Business Intelligence (BI) platform for small and medium-sized businesses. It brings everyday operations and business insights together in one application, combining inventory, billing, expenses, attendance, reporting and AI-assisted analysis.
 
-## About the Project
+The project is being developed collaboratively with a React frontend, PHP REST API, MySQL database and a Python AI service.
 
-Traditional business management systems often require multiple disconnected tools for billing, inventory, expenses, employee management and analytics.
+## Project Overview
 
-Our platform aims to bring these operations together into one extensible system, enhanced with Artificial Intelligence and Machine Learning.
+Small businesses often rely on separate tools to manage stock, invoices, expenses, employees and performance reports. NEXORA is designed to bring these workflows into one business-scoped platform with role-based access and actionable insights.
 
-The platform will provide real-time business insights, predictive analytics, automated recommendations and customizable business templates.
+## Current Features
 
-## Key Features
+### 1. Authentication and Business Setup
+- User registration and login.
+- Business creation and onboarding.
+- Business-scoped data and API operations.
+- Role-based access for Owner, Manager and Employee.
+- Account password change flow.
 
-### 1. Business Management
-- Business registration and onboarding.
-- Multiple business-type templates.
-- Customizable business dashboard.
-- Role-based access control.
-- Owner, Manager and Employee roles.
+### 2. Dashboard
+- Business overview and key performance indicators.
+- Revenue, expenses, profit and margin summaries.
+- Inventory value and low-stock indicators.
+- Operational summaries for the selected business.
 
-### 2. Inventory Management
-- Product management.
-- Stock-in and stock-out tracking.
-- Barcode scanning.
-- Low-stock notifications.
-- Supplier management.
-- Inventory history.
+### 3. Inventory Management
+- Product creation and management.
+- Stock-in and stock-out operations.
+- Stock movement history.
+- Low-stock visibility.
+- Product import workflow with spreadsheet preview.
+- Supplier records and management.
 
-### 3. Billing and Sales
-- Customer billing and invoice generation.
-- GST calculations.
-- Discounts and returns.
-- Multiple payment methods.
-- Automatic inventory deduction.
-- Sales history and reporting.
+### 4. Billing and Sales
+- Customer records.
+- Invoice creation and invoice listing.
+- Invoice due dates and payment status.
+- Payment recording and payment history.
+- Support for cash, UPI and card payment methods.
+- Outstanding balance and overdue invoice tracking.
+- Invoice returns support in the backend API.
 
-### 4. Financial Management
-- Revenue tracking.
-- Expense management.
-- Profit calculations.
-- Expense categorization.
-- Financial performance reports.
+### 5. Expense Management
+- Record business expenses with category, date, amount and payment details.
+- Search and filter expense records.
+- Filter by category and date range.
+- Paginated expense listing.
 
-### 5. Employee Management
-- Employee registration.
-- Attendance tracking.
-- Check-in and check-out.
-- Working-hour records.
-- Attendance reports.
+### 6. Attendance
+- Employee check-in and check-out.
+- Attendance records associated with the selected business.
+- Employees can manage their own attendance.
+- Owners and Managers have attendance visibility without employee self-service actions.
 
-### 6. AI-Powered Intelligence
+### 7. Employee Accounts and Access
+- Employee account creation and role assignment.
+- Employee information management.
+- Temporary-password and first-login password-change workflow.
+- Employee access is restricted by role and business membership.
+
+Employee account administration and password workflows are still being integrated and verified. Do not treat every employee-management workflow as production-ready.
+
+### 8. AI-Powered Business Intelligence
 - Sales forecasting.
-- Product demand prediction.
-- Inventory restocking recommendations.
-- Slow-moving product detection.
-- Unusual sales and expense detection.
-- Business performance insights.
+- Inventory and business recommendations.
+- Sales anomaly detection.
+- Natural-language business assistant.
+- AI answers use business context supplied by the authenticated backend.
+- NVIDIA-hosted Nemotron model integration through an OpenAI-compatible chat-completions API.
 
-### 7. Business Intelligence Dashboard
-- Interactive sales graphs.
-- Revenue versus expense analysis.
-- Profit trends.
-- Product performance.
-- Inventory analytics.
-- Daily, weekly and monthly reports.
+The AI assistant requires a valid NVIDIA API key. Forecasting, recommendations and anomaly detection are separate from the external language-model provider.
 
-### 8. Natural-Language BI Assistant
-- Ask questions about business performance.
-- Generate insights from business data.
-- Understand sales and expense trends.
-- Get AI-powered business recommendations.
-
-### 9. Extensible Business Templates
-Initial templates planned for:
-- Retail stores
-- Grocery stores
-- Restaurants
-- Pharmacies
-- Clothing stores
-- Electronics stores
+### 9. Reports and Analytics
+- Financial summary including revenue, expenses, profit and order totals.
+- Expense summaries by category and month.
+- Inventory valuation.
+- Product performance reporting.
+- Date-range filtering for supported reports.
+- CSV export workflows for sales, expenses, inventory valuation and product performance.
 
 ## Technology Stack
 
-| Component | Technology |
+| Layer | Technology |
 |---|---|
-| Frontend | React |
-| Frontend tooling | Vite |
-| Backend | PHP |
-| Database | MySQL |
-| AI / Machine Learning | Python |
-| AI API framework | FastAPI |
-| Data processing | Pandas, NumPy |
-| Machine Learning | Scikit-learn |
+| Frontend | React 18 |
+| Frontend tooling | Vite 5 |
+| Routing | React Router |
+| HTTP client | Axios |
 | Charts | Recharts |
-| Containerization | Docker & Docker Compose |
-| Version Control | Git & GitHub |
+| Backend API | PHP |
+| Database | MySQL 8.4 |
+| AI service | Python 3.13 |
+| AI provider integration | NVIDIA API (OpenAI-compatible chat completions) |
+| Data / numerical processing | Pandas, NumPy (where used by AI modules) |
+| Containers | Docker and Docker Compose |
+| Version control | Git and GitHub |
 
-## Project Architecture
+The current AI service entry point uses Python's standard-library HTTP server. The project also retains Python dependencies for supporting AI modules; the active runtime and dependencies may evolve as integration continues.
 
-The application is divided into three primary development services.
+## Architecture
+
+The frontend communicates with the PHP backend. The backend authenticates users, enforces business membership and role permissions, reads and writes business data in MySQL, and sends scoped context to the AI service when an assistant response is requested.
 
 ```text
-                    USERS
-                      |
-                      v
-              REACT FRONTEND
-                      |
-                      v
-                PHP BACKEND
-                 /        \
-                v          v
-             MYSQL      PYTHON AI
-             DATABASE    SERVICE
-                           |
-                           v
-                    AI PREDICTIONS
-                    RECOMMENDATIONS
-                    BUSINESS INSIGHTS
+                   USER
+                     |
+                     v
+             REACT + VITE FRONTEND
+                     |
+                     v
+                PHP REST API
+                /     |      \
+               v      v       v
+            MYSQL   BUSINESS  PYTHON AI
+           DATABASE  LOGIC    SERVICE
+                                |
+                                v
+                         NVIDIA AI API
+                         (Assistant only)
 ```
 
-### Development Structure
+## Repository Structure
 
 ```text
 smart-business-platform/
-│
-├── frontend/             # React application
-│
-├── backend/              # PHP REST APIs
-│
-├── ai-service/           # Python AI/ML service
-│
-├── database/             # SQL schema and migrations
-│
-├── docs/                 # API and technical documentation
-│
-├── compose.yaml          # Docker Compose configuration
-├── .env.example          # Environment configuration template
-└── README.md             # Project documentation
+├── frontend/             # React + Vite application
+├── backend/              # PHP REST API and business logic
+├── ai-service/           # Python forecasting, recommendations,
+│                         # anomaly detection and assistant service
+├── database/
+│   └── migrations/       # MySQL initialization migrations
+├── docs/                 # Technical and feature documentation
+├── compose.yaml          # Docker Compose development environment
+├── compose.dev.yaml      # Additional development Compose configuration
+├── .env                  # Local root environment file (not committed)
+└── README.md
 ```
 
-## Team Responsibilities
+## Running NEXORA with Docker
 
-| Member | Responsibility | Technology |
-|---|---|---|
-| Member 1 | Frontend development and UI/UX | React |
-| Member 2 | Backend, APIs and database | PHP, MySQL |
-| Member 3 | AI, machine learning and analytics | Python, FastAPI |
-
-All members collaborate through GitHub using separate development branches.
-
-## Development Timeline
-
-Our initial development target is a seven-day MVP sprint.
-
-| Day | Main Objective |
-|---|---|
-| Day 1 | Project setup, architecture and database foundation |
-| Day 2 | Authentication and business onboarding |
-| Day 3 | Inventory management |
-| Day 4 | Billing and financial management |
-| Day 5 | Analytics and AI predictions |
-| Day 6 | Frontend/backend/AI integration |
-| Day 7 | Testing, bug fixing and final demonstration |
-
-## Getting Started
+Docker Compose is the recommended way to run the integrated development environment.
 
 ### Prerequisites
-
 - Git
-- Node.js and npm
-- PHP
-- MySQL
-- Python
-- Docker Desktop or Docker Engine with Docker Compose
+- Docker Desktop (Windows/macOS) or Docker Engine with Docker Compose
+- An NVIDIA API key for natural-language assistant responses
 
-### Clone the Repository
+### 1. Clone the repository
 
 ```bash
-git clone https://github.com/bookmyticket2009-web/smart-business-platform.git
-
+git clone https://github.com/Skulloff0106/smart-business-platform.git
 cd smart-business-platform
 ```
 
-### Development Branches
+### 2. Configure the root environment
 
-Each team member works on a separate branch:
+Create a file named `.env` beside `compose.yaml`:
+
+```dotenv
+MYSQL_ROOT_PASSWORD=change_this_root_password
+MYSQL_DATABASE=smart_business
+MYSQL_USER=smart_user
+MYSQL_PASSWORD=change_this_database_password
+
+VITE_API_BASE_URL=http://localhost:8000/api
+VITE_AI_BASE_URL=http://localhost:8001
+VITE_USE_MOCKS=false
+```
+
+Use your own strong local passwords. Do not commit this file.
+
+### 3. Configure the AI service
+
+Create `ai-service/.env`:
+
+```dotenv
+NVIDIA_API_KEY=your_nvidia_api_key
+NVIDIA_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b
+NVIDIA_BASE_URL=https://integrate.api.nvidia.com/v1
+```
+
+Keep the API key private and do not commit `ai-service/.env`. The AI service health endpoint can run without a provider key, but assistant requests will not succeed until the key is configured.
+
+### 4. Start the services
+
+From the repository root:
+
+```bash
+docker compose up -d
+```
+
+The Compose configuration starts:
+- Frontend: http://localhost:5173
+- Backend health endpoint: http://localhost:8000/api/health
+- AI service health endpoint: http://localhost:8001/health
+- MySQL: localhost:3306
+
+The frontend container installs its npm dependencies on startup. MySQL data is persisted in the `mysql_data` Docker volume. Database initialization scripts are mounted from `database/migrations`.
+
+### 5. Check service status and logs
+
+```bash
+docker compose ps
+docker compose logs -f frontend
+docker compose logs -f backend
+docker compose logs -f ai-service
+docker compose logs -f mysql
+```
+
+To stop the environment:
+
+```bash
+docker compose down
+```
+
+To stop it and also delete the local database volume (destructive):
+
+```bash
+docker compose down -v
+```
+
+Do not use `down -v` unless you intentionally want to delete the database data.
+
+## Development Workflow
+
+The team uses separate branches for focused development:
 
 ```text
+main
 feature/frontend
 feature/backend
 feature/ai
 ```
 
-### Frontend Setup
+- Frontend work belongs in `frontend/`.
+- Backend and database API work belongs in `backend/` and relevant migration files.
+- AI service work belongs in `ai-service/`.
+- Shared integration and deployment configuration is coordinated through the main branch.
+- Submit changes through Pull Requests and coordinate API contracts before integration.
+- Do not commit credentials, local environment files, generated data or temporary backups.
 
-```bash
-cd frontend
-npm install
-npm run dev
-```
+## API Overview
 
-### Backend Setup
+The PHP backend exposes business-scoped REST endpoints under `/api`. The main endpoint groups include:
 
-Backend dependencies and setup instructions will be documented in the backend directory.
+| Area | Endpoint group |
+|---|---|
+| Health | `GET /api/health` |
+| Authentication | `/api/register`, `/api/login`, `/api/logout` |
+| Account | `POST /api/account/password` |
+| Businesses | `/api/businesses` |
+| Products and stock | `/api/businesses/{id}/products`, `/stock` |
+| Suppliers and customers | `/api/businesses/{id}/suppliers`, `/customers` |
+| Billing | `/api/businesses/{id}/invoices` |
+| Employees and attendance | `/api/businesses/{id}/employees`, `/attendance` |
+| Expenses | `/api/businesses/{id}/expenses` |
+| Dashboard and analytics | `/api/businesses/{id}/dashboard`, `/analytics` |
+| Reports | `/api/businesses/{id}/reports` |
+| AI assistant | `POST /api/businesses/{id}/assistant/query` |
 
-### AI Service Setup
-
-Python dependencies and service startup instructions will be documented in the AI service directory.
-
-### Docker Setup
-
-Once the Docker Compose configuration is finalized:
-
-```bash
-docker compose up -d --build
-```
-
-## Development Guidelines
-
-1. Work only in your assigned development directory.
-2. Never commit directly to the main branch.
-3. Push changes to your assigned GitHub branch.
-4. Use Pull Requests for integration.
-5. Coordinate API contracts before integration.
-6. Keep credentials and API keys out of GitHub.
-7. Update documentation when adding new features.
-8. Test your changes before submitting Pull Requests.
-9. Do not overwrite another team member's work.
-
-## Project Goals
-
-- Provide an integrated business management platform.
-- Simplify daily business operations.
-- Make business analytics accessible to small businesses.
-- Use AI to turn business data into actionable insights.
-- Provide customizable solutions for different business types.
-- Build an extensible architecture that supports future modules.
+The AI service exposes `GET /health` and POST endpoints for `/forecast`, `/recommendations`, `/anomalies` and `/assistant/query`. The PHP backend is responsible for authentication and passing business-scoped context to the assistant.
 
 ## Project Status
 
-**Status:** Under Active Development
+**Status:** Active development and integration.
 
-**Project Type:** Academic / Research and Development
+The core application areas are under implementation across the frontend, backend and AI branches. Individual workflows may still require integration testing, especially employee account/password flows and external AI-provider availability. Feature availability can differ between the main branch and active development branches until their Pull Requests are merged.
 
-**Initial Target:** Functional MVP within 7 days.
+**Project type:** Academic / Research and Development.
 
 ---
 
