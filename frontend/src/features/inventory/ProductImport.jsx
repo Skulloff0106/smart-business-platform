@@ -1,4 +1,5 @@
 import { useState } from 'react';
+﻿import { useState } from 'react';
 import Panel from '../../components/ui/Panel.jsx';
 import { previewProductImport, importProducts } from '../../api/services.js';
 
@@ -56,7 +57,19 @@ export default function ProductImport({ onImported }) {
           <button type="button" className="btn" disabled={busy} onClick={()=>setRows([])}>Cancel</button>
           <button type="button" className="btn primary" disabled={busy} onClick={save}>{busy?'Importing…':'Confirm import'}</button>
         </div>
+      <p>Upload CSV or XLSX (first worksheet), up to 500 products. Use the template headers. Existing SKUs are not overwritten; a duplicate cancels the import.</p>
+      <button type="button" className="btn" onClick={template}>Download CSV template</button>
+      <label className="field"><span>Select CSV or Excel file</span><input type="file" accept=".csv,.xlsx" disabled={busy} onChange={preview}/></label>
+      {error && <div className="alert" role="alert">{error}</div>}
+      {message && <p role="status">{message}</p>}
+      {rows.length > 0 && <>
+        <p>Preview: {rows.length} products</p>
+        <div style={{overflowX:'auto'}}><table><thead><tr>{columns.map(c=><th key={c}>{c}</th>)}</tr></thead>
+          <tbody>{rows.map((r,i)=><tr key={i}>{columns.map(c=><td key={c}>{r[c] || ''}</td>)}</tr>)}</tbody></table></div>
+        <button type="button" className="btn primary" disabled={busy} onClick={save}>{busy?'Importingâ€¦':'Confirm import'}</button>
+        <button type="button" className="btn" disabled={busy} onClick={()=>setRows([])}>Cancel</button>
       </>}
     </div>
   </Panel>;
 }
+

@@ -423,6 +423,61 @@ export const markAttendance = (record) =>
     notes: record.notes?.trim() || null,
   });
 
+export const updateExpense = (expenseId, expense) =>
+  put(
+    businessPath(
+      businessId(),
+      `expenses/${encodeURIComponent(expenseId)}`
+    ),
+    {
+      category: expense.category,
+      description: expense.note?.trim() || expense.category,
+      amount: Number(expense.amount),
+      expense_date: expense.date,
+      payment_method: expense.paymentMethod || 'CASH',
+      reference: expense.reference?.trim() || null,
+    }
+  );
+
+export const deleteExpense = (expenseId) =>
+  remove(
+    businessPath(
+      businessId(),
+      `expenses/${encodeURIComponent(expenseId)}`
+    )
+  );
+
+// Attendance API.
+
+export const getAttendance = (
+  date = new Date().toISOString().slice(0, 10)
+) => get(
+  businessPath(businessId(), 'attendance'),
+  { date }
+);
+
+export const checkIn = (
+  date = new Date().toISOString().slice(0, 10)
+) => post(
+  businessPath(businessId(), 'attendance/check-in'),
+  { date }
+);
+
+export const checkOut = (
+  date = new Date().toISOString().slice(0, 10)
+) => post(
+  businessPath(businessId(), 'attendance/check-out'),
+  { date }
+);
+
+export const markAttendance = (record) =>
+  post(businessPath(businessId(), 'attendance/mark'), {
+    user_id: Number(record.userId),
+    date: record.date,
+    status: record.status,
+    notes: record.notes?.trim() || null,
+  });
+
 export const getReports = (period) => run(
   () => mock.reports(period),
   async () => {
@@ -443,7 +498,7 @@ export const getReports = (period) => run(
 
     return [{
       period: data.period?.start_date && data.period?.end_date
-        ? `${data.period.start_date} – ${data.period.end_date}`
+        ? `${data.period.start_date} ΓÇô ${data.period.end_date}`
         : period,
       revenue: sales,
       expenses,

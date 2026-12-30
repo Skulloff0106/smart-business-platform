@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createEmployee, getEmployees, importEmployees, previewEmployeeXlsx, resetEmployeePassword, updateEmployee } from '../../api/services.js';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import Panel from '../../components/ui/Panel.jsx';
+import { createEmployee, getEmployees, importEmployees, previewEmployeeXlsx, updateEmployee } from '../../api/services.js';
+import PageHeader from '../../components/ui/PageHeader.jsx';
 import { Loading, EmptyState } from '../../components/ui/States.jsx';
 
 const blank = { name: '', email: '', role: 'Employee' };
@@ -47,6 +49,8 @@ export default function EmployeesPage(){
     const payload={name:form.name.trim(),email:form.email.trim().toLowerCase(),role:form.role};
     if(editing){await updateEmployee(editing.id,payload);setEditing(null);}
     else{const r=await createEmployee(payload);setCredentials([{name:r.employee.name,email:r.employee.email,password:r.temporary_password}]);}
+    if(editing){await updateEmployee(editing.id,form);setEditing(null);}
+    else{const r=await createEmployee(form);setCredentials([{name:r.employee.name,email:r.employee.email,password:r.temporary_password}]);}
     setForm(blank);await refresh();
   }catch(err){setError(err.message||'Could not save employee.');}finally{setSaving(false);}}
   function edit(e){setEditing(e);setForm({name:e.name,email:e.email,role:e.role});window.scrollTo({top:0,behavior:'smooth'});}
@@ -110,5 +114,30 @@ export default function EmployeesPage(){
     <Panel title="Business team" actions={<span className="muted">{employees.length} members</span>} flush>
       {loading?<Loading/>:employees.length===0?<EmptyState title="No team members yet" body="Add an employee manually, or import a CSV or Excel file to add your team in one step."/>:<div className="table-wrap"><table className="table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Actions</th></tr></thead><tbody>{employees.map(e=><tr key={e.id}><td>{e.name}</td><td>{e.email}</td><td><span className="badge badge-neutral">{e.role}</span></td><td><div className="form-actions start"><button className="btn small" onClick={()=>edit(e)}>Edit</button><button className="btn small" disabled={resetting!==null} onClick={()=>resetPassword(e)}>{resetting===e.id?'Resetting…':'Reset password'}</button></div></td></tr>)}</tbody></table></div>}
     </Panel>
+    <section className="panel"><div className="panel-head"><h2>{editing?'Edit employee':'Add employee manually'}</h2></div><div className="panel-body">
+      <form className="employee-form" onSubmit={submit}>
+        <label className="field"><span>Full name</span><input required maxLength="100" value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label>
+        <label className="field"><span>Email / login ID</span><input required type="email" maxLength="150" value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/></label>
+        <label className="field"><span>Role</span><select value={form.role} onChange={e=>setForm({...form,role:e.target.value})}><option>Employee</option><option>Manager</option></select></label>
+        <div className="employee-form-actions"><button className="btn primary" disabled={saving}>{saving?'Saving…':editing?'Save changes':'Create login account'}</button>{editing&&<button type="button" className="btn" onClick={()=>{setEditing(null);setForm(blank);}}>Cancel</button>}</div>
+      </form>
+      {!editing&&<p className="muted employee-hint">A temporary password is generated and shown once after account creation. Share it privately with the employee.</p>}
+    </div></section>
+    <section className="panel"><div className="panel-head"><h2>Import employees</h2></div><div className="panel-body stack">
+      <p className="muted">Upload CSV or Excel (.xlsx). Required columns: <strong>name</strong>, <strong>email</strong>. Optional: <strong>role</strong> (Manager or Employee). Maximum 500 rows.</p>
+      <div className="employee-import-toolbar"><input ref={fileRef} type="file" accept=".csv,.xlsx" onChange={e=>selectFile(e.target.files?.[0])}/><button className="btn" type="button" onClick={()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['name,email,role\r\nAarav Patel,aarav@example.com,Employee\r\nDiya Shah,diya@example.com,Manager\r\n'],{type:'text/csv'}));a.download='nexora-employees-template.csv';a.click();URL.revokeObjectURL(a.href);}}>Download template</button></div>
+      {rows.length>0&&<><p className="employee-import-summary">{checked.length} rows · {checked.length-invalid} valid · {invalid} invalid</p>
+        <div className="table-wrap"><table className="table"><thead><tr><th>Row</th><th>Name</th><th>Email</th><th>Role</th><th>Validation</th></tr></thead><tbody>{checked.map(r=><tr key={r._row}><td>{r._row}</td><td>{r.name}</td><td>{r.email}</td><td>{r.role}</td><td>{r._issue?<span className="badge badge-neg">{r._issue}</span>:<span className="badge badge-pos">Ready</span>}</td></tr>)}</tbody></table></div>
+        <button className="btn primary" disabled={invalid>0||importing||rows.length>500} onClick={runImport}>{importing?'Importing…':`Import ${rows.length} employees`}</button></>}
+      {report&&<div className="note">Import complete: {report.summary.created} created, {report.summary.failed} failed. <button className="btn small" onClick={downloadReport}>Download result report</button></div>}
+    </div></section>
+    {credentials.length>0&&<section className="panel"><div className="panel-head"><h2>Temporary login credentials</h2></div><div className="panel-body stack">
+      <p className="note">Shown once. Securely share these passwords now; they are not included in the downloadable import report.</p>
+      <div className="table-wrap"><table className="table"><thead><tr><th>Employee</th><th>Email</th><th>Temporary password</th></tr></thead><tbody>{credentials.map(c=><tr key={c.email}><td>{c.name}</td><td>{c.email}</td><td><code>{c.password}</code></td></tr>)}</tbody></table></div>
+      <button className="btn" onClick={()=>navigator.clipboard?.writeText(credentials.map(c=>`${c.name}\t${c.email}\t${c.password}`).join('\n'))}>Copy credentials</button><button className="btn ghost" onClick={()=>setCredentials([])}>Hide credentials</button>
+    </div></section>}
+    <section className="panel"><div className="panel-head"><h2>Business team</h2><span className="muted">{employees.length} members</span></div>
+      {loading?<Loading/>:employees.length===0?<EmptyState title="No employees yet" body="Add an employee or import your team to get started."/>:<div className="table-wrap"><table className="table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Actions</th></tr></thead><tbody>{employees.map(e=><tr key={e.id}><td>{e.name}</td><td>{e.email}</td><td><span className="badge badge-neutral">{e.role}</span></td><td><button className="btn small" onClick={()=>edit(e)}>Edit</button></td></tr>)}</tbody></table></div>}
+    </section>
   </>;
 }
