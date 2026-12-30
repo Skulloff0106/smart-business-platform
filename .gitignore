@@ -1,4 +1,8 @@
 .env
+scripts/verify.sh
+secrets/tidb-ca.pem
+scripts/verify.ps1
+.env
 .env.*
 !.env.example
 

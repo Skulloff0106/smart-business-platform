@@ -355,6 +355,34 @@ export const createExpense = (expense) => run(
   )
 );
 
+export const getAttendance = (
+  date = new Date().toISOString().slice(0, 10)
+) => get(
+  businessPath(businessId(), 'attendance'),
+  { date }
+);
+
+export const checkIn = (
+  date = new Date().toISOString().slice(0, 10)
+) => post(
+  businessPath(businessId(), 'attendance/check-in'),
+  { date }
+);
+
+export const checkOut = (
+  date = new Date().toISOString().slice(0, 10)
+) => post(
+  businessPath(businessId(), 'attendance/check-out'),
+  { date }
+);
+
+export const markAttendance = (record) =>
+  post(businessPath(businessId(), 'attendance/mark'), {
+    user_id: Number(record.userId),
+    date: record.date,
+    status: record.status,
+    notes: record.notes?.trim() || null,
+  });
 
 export const updateExpense = (expenseId, expense) =>
   put(
