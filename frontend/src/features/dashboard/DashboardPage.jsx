@@ -17,7 +17,7 @@ export default function DashboardPage() {
     <>
       <PageHeader
         title="Dashboard"
-        description={`${user.businessName} · Year to date`}
+        description={`${user?.businessName || "Your business"} · Year to date`}
         actions={<button className="btn" onClick={state.reload}>Refresh</button>}
       />
       <AsyncBoundary status={state.status} error={state.error} onRetry={state.reload}>

@@ -21,24 +21,35 @@ const businessId = () => {
 };
 
 const normalizeResponse = (data) => {
-  if (typeof data !== 'string') return data;
+  let parsed = data;
 
-  const start = data.indexOf('{');
-  const end = data.lastIndexOf('}');
+  if (typeof data === 'string') {
+    const start = data.indexOf('{');
+    const end = data.lastIndexOf('}');
 
-  if (start === -1 || end === -1 || end < start) {
+    if (start === -1 || end === -1 || end < start) {
+      throw new Error(
+        'Server returned an invalid response. Check the backend logs.'
+      );
+    }
+
+    try {
+      parsed = JSON.parse(data.substring(start, end + 1));
+    } catch {
+      throw new Error(
+        'Server returned invalid JSON. Check the backend logs.'
+      );
+    }
+  }
+
+  // Treat unsuccessful API payloads as errors instead of rendering missing data.
+  if (parsed && typeof parsed === 'object' && parsed.success === false) {
     throw new Error(
-      'Server returned an invalid response. Check PHP backend logs.'
+      parsed.message || 'The server could not complete the request.'
     );
   }
 
-  try {
-    return JSON.parse(data.substring(start, end + 1));
-  } catch {
-    throw new Error(
-      'Server returned invalid JSON. Check PHP backend logs.'
-    );
-  }
+  return parsed;
 };
 
 const get = (path, params) =>
@@ -183,7 +194,35 @@ export const createBusiness = (form) => run(
 
 export const getDashboard = () => run(
   () => mock.dashboard(),
-  () => get(businessPath(businessId(), 'dashboard'))
+  async () => {
+    const id = businessId();
+
+    if (!id) {
+      throw new Error(
+        'No business is selected for this account. Please sign in again and select your business.'
+      );
+    }
+
+    const data = await get(businessPath(id, 'dashboard'));
+
+    if (!data?.kpis || typeof data.kpis !== 'object') {
+      throw new Error(
+        'The dashboard response is missing its business summary. Please refresh and try again.'
+      );
+    }
+
+    if (
+      !Array.isArray(data.series) ||
+      !Array.isArray(data.expenseByCategory) ||
+      !Array.isArray(data.stock)
+    ) {
+      throw new Error(
+        'The dashboard response is incomplete. Please refresh and try again.'
+      );
+    }
+
+    return data;
+  }
 );
 
 export const getProducts = () => run(
