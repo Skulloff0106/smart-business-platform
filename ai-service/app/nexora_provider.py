@@ -127,3 +127,4 @@ def answer_question(question, context):
             str(exc)[:300]
         )
         raise ProviderError("Provider request failed") from exc
+        raise ProviderError("Provider request failed") from exc

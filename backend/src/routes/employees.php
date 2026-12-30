@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../Controllers/EmployeeController.php';
-require_once __DIR__ . '/../Middleware/AuthMiddleware.php';
+require_once __DIR__ . '/../middleware/AuthMiddleware.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
 $uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);

@@ -251,3 +251,12 @@ input[type="file"]:disabled { opacity: 0.55; cursor: not-allowed; }
   .summary { grid-template-columns: 1fr; }
   .topbar-user { width: 100%; justify-content: space-between; }
 }
+
+/* Employee management */
+.employee-form { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--space-3); align-items:end; }
+.employee-form-actions { display:flex; gap:8px; grid-column:1/-1; }
+.employee-hint { margin-top:12px; font-size:12px; }
+.employee-import-toolbar { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+.employee-import-toolbar input { max-width:420px; }
+.employee-import-summary { font-weight:600; }
+@media(max-width:760px){.employee-form{grid-template-columns:1fr;}.employee-import-toolbar input{max-width:100%;}}
