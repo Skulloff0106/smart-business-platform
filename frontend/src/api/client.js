@@ -1,60 +1,77 @@
+
 import axios from 'axios';
 import { config } from '../config/env.js';
 
-export const api = axios.create({ baseURL: config.apiBaseUrl, timeout: 15000 });
-export const aiApi = axios.create({ baseURL: config.aiBaseUrl, timeout: 30000 });
+export const api = axios.create({
+  baseURL: config.apiBaseUrl,
+  timeout: 15000,
+});
 
+export const aiApi = axios.create({
+  baseURL: config.aiBaseUrl,
+  timeout: 30000,
+});
+
+// Attach the stored token only when the request
+// does not already contain an Authorization header.
 const attachToken = (req) => {
-  const token = localStorage.getItem('sbp_token')?.trim();
+  const url = String(req.url ?? '');
 
-  // Never send an empty "Bearer" header.
+  // Login and registration must not use an old token.
+  if (
+    url === '/login' ||
+    url.endsWith('/login') ||
+    url === '/register' ||
+    url.endsWith('/register')
+  ) {
+    return req;
+  }
+
+  const existingAuthorization =
+    req.headers?.Authorization ??
+    req.headers?.authorization;
+
+  // Preserve an explicitly supplied token.
+  if (existingAuthorization) {
+    return req;
+  }
+
+  const token = localStorage.getItem('sbp_token');
+
   if (token) {
-    req.headers.Authorization = `Bearer ${token}`;
-  } else {
-    delete req.headers.Authorization;
+    if (typeof req.headers?.set === 'function') {
+      req.headers.set('Authorization', `Bearer ${token}`);
+    } else {
+      req.headers = {
+        ...req.headers,
+        Authorization: `Bearer ${token}`,
+      };
+    }
   }
 
   return req;
 };
+
 api.interceptors.request.use(attachToken);
 aiApi.interceptors.request.use(attachToken);
 
-// Extract a useful message from JSON responses, including PHP output
-// that contains a warning before the JSON body.
-const getErrorMessage = (err) => {
-  const responseData = err.response?.data;
+// Return readable backend error messages.
+const toMessage = (err) => {
+  const message =
+    err.response?.data?.message ??
+    err.response?.data?.error?.message ??
+    err.message ??
+    'An unexpected API error occurred.';
 
-  if (responseData && typeof responseData === 'object') {
-    return (
-      responseData.message ||
-      responseData.error?.message ||
-      err.message ||
-      'The request failed.'
-    );
-  }
-
-  if (typeof responseData === 'string') {
-    const start = responseData.indexOf('{');
-    const end = responseData.lastIndexOf('}');
-
-    if (start !== -1 && end >= start) {
-      try {
-        const parsed = JSON.parse(responseData.substring(start, end + 1));
-        if (parsed.message || parsed.error?.message) {
-          return parsed.message || parsed.error.message;
-        }
-      } catch {
-        // Fall through to the standard request error.
-      }
-    }
-  }
-
-  return err.message || 'The request failed.';
+  return Promise.reject(new Error(message));
 };
 
-const toMessage = (err) => Promise.reject(
-  new Error(getErrorMessage(err))
+api.interceptors.response.use(
+  (response) => response,
+  toMessage
 );
 
-api.interceptors.response.use((response) => response, toMessage);
-aiApi.interceptors.response.use((response) => response, toMessage);
+aiApi.interceptors.response.use(
+  (response) => response,
+  toMessage
+);

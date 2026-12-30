@@ -42,7 +42,6 @@ const normalizeResponse = (data) => {
     }
   }
 
-  // Treat unsuccessful API payloads as errors instead of rendering missing data.
   if (parsed && typeof parsed === 'object' && parsed.success === false) {
     throw new Error(
       parsed.message || 'The server could not complete the request.'
@@ -62,7 +61,56 @@ const post = (path, body) =>
     normalizeResponse(response.data)
   );
 
+const put = (path, body) =>
+  api.put(path, body).then((response) =>
+    normalizeResponse(response.data)
+  );
+
+const remove = (path) =>
+  api.delete(path).then((response) =>
+    normalizeResponse(response.data)
+  );
+
 const unwrap = (data, key) => data?.[key] ?? [];
+
+const reportParams = (filters = {}) => ({
+  ...(filters.startDate ? { start_date: filters.startDate } : {}),
+  ...(filters.endDate ? { end_date: filters.endDate } : {}),
+});
+
+const downloadReportCsv = async (path, filename, filters = {}) => {
+  if (config.useMocks) {
+    throw new Error('CSV export requires the backend API.');
+  }
+
+  const id = businessId();
+
+  if (!id) {
+    throw new Error('Business ID is missing.');
+  }
+
+  const response = await api.get(
+    businessPath(id, path),
+    {
+      params: reportParams(filters),
+      responseType: 'blob',
+    }
+  );
+
+  const url = window.URL.createObjectURL(response.data);
+  const link = document.createElement('a');
+
+  link.href = url;
+  link.download = filename;
+
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+
+  window.URL.revokeObjectURL(url);
+};
+
+// Authentication.
 
 export const login = (email, password) => run(
   () => mock.mockLogin(email),
@@ -88,6 +136,7 @@ export const login = (email, password) => run(
     );
 
     const businessData = normalizeResponse(businessResponse.data);
+
     const businesses = Array.isArray(businessData?.businesses)
       ? businessData.businesses
       : [];
@@ -104,7 +153,9 @@ export const login = (email, password) => run(
         businessId: business?.id ?? null,
         businessName: business?.business_name ?? null,
         businessType: business?.business_type ?? null,
-        mustChangePassword: Boolean(response.user?.must_change_password),
+        mustChangePassword: Boolean(
+          response.user?.must_change_password
+        ),
       },
     };
   }
@@ -139,6 +190,8 @@ export const logout = () => run(
   () => post(endpoints.logout, {})
 );
 
+// Business.
+
 export const createBusiness = (form) => run(
   () => mock.mockCreateBusiness(form),
   async () => {
@@ -156,7 +209,6 @@ export const createBusiness = (form) => run(
       );
     }
 
-    // Fetch the actual membership created by the backend.
     const membershipResponse = await get(endpoints.businesses);
 
     const businesses = Array.isArray(membershipResponse?.businesses)
@@ -192,6 +244,8 @@ export const createBusiness = (form) => run(
   }
 );
 
+// Dashboard.
+
 export const getDashboard = () => run(
   () => mock.dashboard(),
   async () => {
@@ -224,6 +278,8 @@ export const getDashboard = () => run(
     return data;
   }
 );
+
+// Products and inventory.
 
 export const getProducts = () => run(
   () => mock.products,
@@ -291,10 +347,14 @@ export const createProduct = (product) => run(
   }
 );
 
+// Billing and invoices.
+
 export const getInvoices = () => run(
   () => mock.invoices,
   async () => {
-    const data = await get(businessPath(businessId(), 'invoices'));
+    const data = await get(
+      businessPath(businessId(), 'invoices')
+    );
 
     return unwrap(data, 'invoices').map((invoice) => ({
       id: invoice.id,
@@ -324,17 +384,18 @@ export const getInvoices = () => run(
   }
 );
 
-export const recordInvoicePayment = (invoiceId, payment) => post(
-  businessPath(
-    businessId(),
-    `invoices/${encodeURIComponent(invoiceId)}/payments`
-  ),
-  {
-    payment_method: payment.method,
-    amount: Number(payment.amount),
-    reference: payment.reference?.trim() || null,
-  }
-);
+export const recordInvoicePayment = (invoiceId, payment) =>
+  post(
+    businessPath(
+      businessId(),
+      `invoices/${encodeURIComponent(invoiceId)}/payments`
+    ),
+    {
+      payment_method: payment.method,
+      amount: Number(payment.amount),
+      reference: payment.reference?.trim() || null,
+    }
+  );
 
 export const getInvoicePayments = async (invoiceId) => {
   const data = await get(
@@ -366,6 +427,8 @@ export const createInvoice = (form) => run(
   )
 );
 
+// Expenses.
+
 export const getExpenses = () => run(
   () => mock.expenses,
   async () => unwrap(
@@ -394,35 +457,6 @@ export const createExpense = (expense) => run(
   )
 );
 
-export const getAttendance = (
-  date = new Date().toISOString().slice(0, 10)
-) => get(
-  businessPath(businessId(), 'attendance'),
-  { date }
-);
-
-export const checkIn = (
-  date = new Date().toISOString().slice(0, 10)
-) => post(
-  businessPath(businessId(), 'attendance/check-in'),
-  { date }
-);
-
-export const checkOut = (
-  date = new Date().toISOString().slice(0, 10)
-) => post(
-  businessPath(businessId(), 'attendance/check-out'),
-  { date }
-);
-
-export const markAttendance = (record) =>
-  post(businessPath(businessId(), 'attendance/mark'), {
-    user_id: Number(record.userId),
-    date: record.date,
-    status: record.status,
-    notes: record.notes?.trim() || null,
-  });
-
 export const updateExpense = (expenseId, expense) =>
   put(
     businessPath(
@@ -447,7 +481,7 @@ export const deleteExpense = (expenseId) =>
     )
   );
 
-// Attendance API.
+// Attendance.
 
 export const getAttendance = (
   date = new Date().toISOString().slice(0, 10)
@@ -471,22 +505,29 @@ export const checkOut = (
 );
 
 export const markAttendance = (record) =>
-  post(businessPath(businessId(), 'attendance/mark'), {
-    user_id: Number(record.userId),
-    date: record.date,
-    status: record.status,
-    notes: record.notes?.trim() || null,
-  });
+  post(
+    businessPath(businessId(), 'attendance/mark'),
+    {
+      user_id: Number(record.userId),
+      date: record.date,
+      status: record.status,
+      notes: record.notes?.trim() || null,
+    }
+  );
 
-export const getReports = (period) => run(
+// Reports.
+
+export const getReports = (period, filters = {}) => run(
   () => mock.reports(period),
   async () => {
     const data = await get(
-      businessPath(businessId(), 'reports/financial-summary')
+      businessPath(businessId(), 'reports/financial-summary'),
+      reportParams(filters)
     );
 
     const sales = Number(data.sales?.net_sales ?? 0);
     const expenses = Number(data.expenses?.total ?? 0);
+
     const profit = Number(
       data.estimated_profit ??
       (
@@ -498,7 +539,7 @@ export const getReports = (period) => run(
 
     return [{
       period: data.period?.start_date && data.period?.end_date
-        ? `${data.period.start_date} ΓÇô ${data.period.end_date}`
+        ? `${data.period.start_date} – ${data.period.end_date}`
         : period,
       revenue: sales,
       expenses,
@@ -507,6 +548,73 @@ export const getReports = (period) => run(
     }];
   }
 );
+
+export const getExpenseReport = (filters = {}) => run(
+  () => ({
+    summary: { total: 0, expense_count: 0 },
+    expenses: [],
+    by_category: [],
+    monthly_summary: [],
+  }),
+  () => get(
+    businessPath(businessId(), 'reports/expenses'),
+    reportParams(filters)
+  )
+);
+
+export const getInventoryValuation = () => run(
+  () => ({
+    summary: {
+      total_inventory_value: 0,
+      total_retail_value: 0,
+      product_count: 0,
+      low_stock_count: 0,
+    },
+    products: [],
+  }),
+  () => get(
+    businessPath(businessId(), 'reports/inventory-valuation')
+  )
+);
+
+export const getProductPerformance = (filters = {}) => run(
+  () => ({ products: [], count: 0 }),
+  () => get(
+    businessPath(businessId(), 'reports/product-performance'),
+    reportParams(filters)
+  )
+);
+
+// CSV exports.
+
+export const exportSalesCsv = (filters = {}) =>
+  downloadReportCsv(
+    'reports/sales/export',
+    'sales-report.csv',
+    filters
+  );
+
+export const exportExpensesCsv = (filters = {}) =>
+  downloadReportCsv(
+    'reports/expenses/export',
+    'expenses.csv',
+    filters
+  );
+
+export const exportInventoryValuationCsv = () =>
+  downloadReportCsv(
+    'reports/inventory-valuation/export',
+    'inventory-valuation.csv'
+  );
+
+export const exportProductPerformanceCsv = (filters = {}) =>
+  downloadReportCsv(
+    'reports/product-performance/export',
+    'product-performance.csv',
+    filters
+  );
+
+// AI analytics.
 
 export const getPredictions = () => run(
   () => mock.predictions,
@@ -613,34 +721,8 @@ export const askAssistant = async (question) => {
   return answer.trim();
 };
 
-export const exportSalesCsv = async (id = businessId()) => {
-  if (config.useMocks) {
-    throw new Error('CSV export requires the backend API.');
-  }
+// Employee management.
 
-  if (!id) {
-    throw new Error('Business ID is missing.');
-  }
-
-  const response = await api.get(
-    businessPath(id, 'reports/sales/export'),
-    { responseType: 'blob' }
-  );
-
-  const url = window.URL.createObjectURL(response.data);
-  const link = document.createElement('a');
-
-  link.href = url;
-  link.download = 'sales-report.csv';
-
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-
-  window.URL.revokeObjectURL(url);
-};
-
-// Employee management API (Owner-only access is enforced by the backend).
 export const getEmployees = async () => {
   const data = await get(
     businessPath(businessId(), 'employees')
@@ -655,14 +737,15 @@ export const createEmployee = (employee) =>
     employee
   );
 
-// PROPOSED endpoint. Owner only. Returns { temporary_password } once.
 export const resetEmployeePassword = (id) =>
   post(
-    businessPath(businessId(), `employees/${encodeURIComponent(id)}/reset-password`),
+    businessPath(
+      businessId(),
+      `employees/${encodeURIComponent(id)}/reset-password`
+    ),
     {}
   );
 
-// PROPOSED endpoint. Any signed-in user, for their own account.
 export const changeMyPassword = (currentPassword, newPassword) =>
   post(endpoints.changePassword, {
     current_password: currentPassword,
@@ -670,13 +753,13 @@ export const changeMyPassword = (currentPassword, newPassword) =>
   });
 
 export const updateEmployee = (id, employee) =>
-  api.put(
+  put(
     businessPath(
       businessId(),
       `employees/${encodeURIComponent(id)}`
     ),
     employee
-  ).then((response) => normalizeResponse(response.data));
+  );
 
 export const importEmployees = (employees) =>
   post(
@@ -697,7 +780,8 @@ export const previewEmployeeXlsx = async (file) => {
   return unwrap(data, 'employees');
 };
 
-// Product CSV/XLSX import API.
+// Product CSV/XLSX import.
+
 export const previewProductImport = async (file) => {
   const id = businessId();
 
@@ -716,13 +800,6 @@ export const previewProductImport = async (file) => {
   );
 
   const data = normalizeResponse(response.data);
-
-  if (data?.success === false) {
-    throw new Error(
-      data.message || 'Product import preview failed.'
-    );
-  }
-
   return unwrap(data, 'rows');
 };
 
@@ -735,16 +812,8 @@ export const importProducts = async (rows) => {
     );
   }
 
-  const data = await post(
+  return post(
     businessPath(id, 'products/import'),
     { rows }
   );
-
-  if (data?.success === false) {
-    throw new Error(
-      data.message || 'Product import failed.'
-    );
-  }
-
-  return data;
 };

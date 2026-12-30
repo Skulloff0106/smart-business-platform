@@ -11,6 +11,10 @@ function normalizeUser(user) {
 
   return {
     ...user,
+    mustChangePassword:
+      user.mustChangePassword ??
+      user.must_change_password ??
+      false,
     role: user.role
       ? String(user.role).trim().toLowerCase()
       : null,
@@ -42,23 +46,29 @@ export function AuthProvider({ children }) {
     return normalized;
   }
 
-  function startSession(token, nextUser) {
+  function startSession(result) {
+    const token = result?.access_token || result?.token;
+    const nextUser = result?.user;
+
     if (!token || !nextUser) {
-      throw new Error('Authentication response is incomplete.');
+      throw new Error(
+        'Authentication response is incomplete: access token or user missing.'
+      );
     }
 
-    localStorage.setItem('sbp_token', token);
+    localStorage.setItem('sbp_token', String(token).trim());
+
     return persist(nextUser);
   }
 
   async function login(email, password) {
     const result = await services.login(email, password);
-    return startSession(result.token, result.user);
+    return startSession(result);
   }
 
   async function register(form) {
     const result = await services.register(form);
-    return startSession(result.token, result.user);
+    return startSession(result);
   }
 
   function setBusiness(business) {
@@ -77,8 +87,8 @@ export function AuthProvider({ children }) {
     return persist({
       ...currentUser,
       businessId: business.id,
-      businessName: business.name,
-      businessType: business.type,
+      businessName: business.business_name || business.name,
+      businessType: business.business_type || business.type,
       role: String(business.role || 'owner').trim().toLowerCase(),
     });
   }
@@ -117,10 +127,17 @@ export function AuthProvider({ children }) {
     });
   }
 
-  // Called after the user changes their password.
   function clearMustChangePassword() {
-    const currentUser = JSON.parse(localStorage.getItem('sbp_user') || 'null');
-    if (currentUser) persist({ ...currentUser, mustChangePassword: false });
+    const currentUser = JSON.parse(
+      localStorage.getItem('sbp_user') || 'null'
+    );
+
+    if (currentUser) {
+      persist({
+        ...currentUser,
+        mustChangePassword: false,
+      });
+    }
   }
 
   async function logout() {

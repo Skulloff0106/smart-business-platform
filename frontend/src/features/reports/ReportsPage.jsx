@@ -33,7 +33,7 @@ export default function ReportsPage() {
         inventory,
         performance,
       ] = await Promise.all([
-        getReports('all'),
+        getReports('all', filters),
         getExpenseReport(filters),
         getInventoryValuation(),
         getProductPerformance(filters),
@@ -224,7 +224,10 @@ export default function ReportsPage() {
               type="button"
               className="btn"
               disabled={Boolean(exporting)}
-              onClick={() => handleExport('sales', exportSalesCsv)}
+              onClick={() => handleExport(
+                'sales',
+                () => exportSalesCsv({ startDate, endDate })
+              )}
             >
               {exporting === 'sales' ? 'Exporting...' : 'Export sales CSV'}
             </button>
@@ -331,4 +334,3 @@ export default function ReportsPage() {
     </>
   );
 }
-
