@@ -138,6 +138,7 @@ Base path: `/api/businesses/{businessId}/analytics`
 | GET | `/products` | Product performance |
 | GET | `/inventory` | Inventory analytics |
 | GET | `/forecast` | Sales forecasting |
+| GET | `/anomalies` | Daily sales anomaly analysis (business-scoped proxy to AI service) |
 
 ## 12. Reports
 
@@ -173,14 +174,20 @@ AI service base URL:
 
 `http://localhost:8001`
 
-The following frontend capabilities require confirmation from the AI developer:
+Implemented service endpoints:
 
-- Sales predictions
-- Business recommendations
-- AI assistant
-- Forecasting request and response formats
+| Method | Endpoint | Request | Response |
+|---|---|---|---|
+| GET | `/health` | None | Service health |
+| POST | `/forecast` | `{ "history": [{"date": "YYYY-MM-DD", "revenue": 100}], "periods": 7 }` | `result` containing forecast rows |
+| POST | `/recommendations` | `{ "products": [{"name": "Tea", "stock": 2, "reorder_level": 5, "units_sold": 10}] }` | `recommendations` |
+| POST | `/anomalies` | `{ "history": [{"date": "YYYY-MM-DD", "revenue": 100}] }` | `anomalies`, baseline, method and count |
 
-**Do not assume endpoint paths until the AI developer confirms them.**
+The PHP backend exposes business-scoped `GET /api/businesses/{businessId}/analytics/anomalies`. It authenticates the user, verifies business membership, obtains up to 90 days of daily invoice revenue, and proxies the history to the AI service. Only dates with recorded sales are included; closed days and weekends are not assumed to be zero-sales anomalies. At least five distinct sales dates are required. The browser must use the PHP route for anomaly data; it must not submit arbitrary business IDs or business context to the AI service.
+
+Sales anomaly detection requires at least five distinct days. It uses median absolute deviation, with a conservative percentage-deviation fallback when MAD is zero and the median is positive. If the median is zero, the service reports that a positive baseline is unavailable instead of asserting anomalies.
+
+The natural-language assistant remains disabled. The current archive does not contain all modules imported by `nvidia_assistant.py` or a complete provider adapter, so `/assistant/query` must not be advertised as operational until those dependencies are implemented and configured.
 
 ## 15. Features Requiring API Agreement
 

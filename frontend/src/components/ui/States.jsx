@@ -1,5 +1,5 @@
 export function Loading({ label = 'Loading…' }) {
-  return <div className="state" role="status">{label}</div>;
+  return <div className="state loading" role="status">{label}</div>;
 }
 
 export function EmptyState({ title, body, action }) {

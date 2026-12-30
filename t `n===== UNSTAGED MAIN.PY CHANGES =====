@@ -1,0 +1,50 @@
+[1mdiff --git a/ai-service/app/main.py b/ai-service/app/main.py[m
+[1mindex af582df..d2d6100 100644[m
+[1m--- a/ai-service/app/main.py[m
+[1m+++ b/ai-service/app/main.py[m
+[36m@@ -2,6 +2,7 @@[m [mimport json[m
+ from http.server import BaseHTTPRequestHandler, HTTPServer[m
+ [m
+ from app.forecast import forecast_sales[m
+[32m+[m[32mfrom app.recommendations import build_recommendations[m
+ [m
+ [m
+ class AIRequestHandler(BaseHTTPRequestHandler):[m
+[36m@@ -28,7 +29,7 @@[m [mclass AIRequestHandler(BaseHTTPRequestHandler):[m
+             })[m
+ [m
+     def do_POST(self):[m
+[31m-        if self.path != "/forecast":[m
+[32m+[m[32m        if self.path not in ("/forecast", "/recommendations"):[m
+             self.send_json(404, {[m
+                 "success": False,[m
+                 "message": "Endpoint not found"[m
+[36m@@ -50,15 +51,12 @@[m [mclass AIRequestHandler(BaseHTTPRequestHandler):[m
+             if not isinstance(data, dict):[m
+                 raise ValueError("Request body must be a JSON object")[m
+ [m
+[31m-            history = data.get("history")[m
+[31m-            periods = data.get("periods", 7)[m
+[31m-[m
+[31m-            result = forecast_sales(history, periods)[m
+[31m-[m
+[31m-            self.send_json(200, {[m
+[31m-                "success": True,[m
+[31m-                "result": result[m
+[31m-            })[m
+[32m+[m[32m            if self.path == "/forecast":[m
+[32m+[m[32m                result = forecast_sales(data.get("history"), data.get("periods", 7))[m
+[32m+[m[32m                self.send_json(200, {"success": True, "result": result})[m
+[32m+[m[32m            else:[m
+[32m+[m[32m                result = build_recommendations(data)[m
+[32m+[m[32m                self.send_json(200, {"success": True, "recommendations": result})[m
+ [m
+         except (ValueError, TypeError, json.JSONDecodeError) as error:[m
+             self.send_json(400, {[m
+[36m@@ -75,5 +73,5 @@[m [mclass AIRequestHandler(BaseHTTPRequestHandler):[m
+ [m
+ if __name__ == "__main__":[m
+     server = HTTPServer(("0.0.0.0", 8001), AIRequestHandler)[m
+[31m-    print("NEXORA AI Service running at http://127.0.0.1:8100")[m
+[32m+[m[32m    print("NEXORA AI Service running at http://127.0.0.1:8001")[m
+     server.serve_forever()[m

@@ -214,29 +214,59 @@ class EmployeeController
     }
     public function resetPassword(int $businessId, int $employeeId): void
     {
+        // A named lock per employee. GET_LOCK(name, 0) returns immediately when another
+        // reset for the same employee is in flight, so only one temporary password is
+        // ever issued at a time. The password the owner sees is always the stored one.
+        // (GET_LOCK works on both MySQL 8.4 and MariaDB; FOR UPDATE NOWAIT is MySQL-only.)
+        $lockName = 'nexora_reset_' . $businessId . '_' . $employeeId;
+
+        try {
+            $lockStmt = $this->conn->prepare('SELECT GET_LOCK(:name, 0)');
+            $lockStmt->execute([':name' => $lockName]);
+            if ((string)$lockStmt->fetchColumn() !== '1') {
+                $this->respond(409, [
+                    'success' => false,
+                    'message' => 'A password reset for this employee is already in progress. Try again in a moment.'
+                ]);
+                return;
+            }
+        } catch (Throwable $e) {
+            error_log('Employee password reset lock error: ' . $e->getMessage());
+            $this->respond(500, ['success' => false, 'message' => 'Could not reset employee password']);
+            return;
+        }
+
         try {
             $this->conn->beginTransaction();
 
             $member = $this->conn->prepare(
-                "SELECT bu.user_id
-                 FROM business_users bu
-                 WHERE bu.business_id = :business_id
-                   AND bu.user_id = :user_id
-                   AND LOWER(TRIM(bu.role)) <> 'owner'
-                 LIMIT 1
-                 FOR UPDATE"
+                "SELECT bu.role
+                   FROM business_users bu
+                  WHERE bu.business_id = :business_id
+                    AND bu.user_id = :user_id
+                  LIMIT 1
+                  FOR UPDATE"
             );
-
             $member->execute([
                 ':business_id' => $businessId,
                 ':user_id' => $employeeId
             ]);
+            $role = $member->fetchColumn();
 
-            if (!$member->fetchColumn()) {
+            if ($role === false) {
                 $this->conn->rollBack();
                 $this->respond(404, [
                     'success' => false,
                     'message' => 'Employee not found in this business'
+                ]);
+                return;
+            }
+
+            if (strtolower(trim((string)$role)) === 'owner') {
+                $this->conn->rollBack();
+                $this->respond(403, [
+                    'success' => false,
+                    'message' => 'Owner passwords cannot be reset from the employee page'
                 ]);
                 return;
             }
@@ -251,12 +281,12 @@ class EmployeeController
                      password_changed_at = NULL
                  WHERE id = :id'
             );
-
             $update->execute([
                 ':password_hash' => $passwordHash,
                 ':id' => $employeeId
             ]);
 
+            // Revoke every existing session so the old password cannot keep a session alive.
             $revoke = $this->conn->prepare(
                 'DELETE FROM personal_access_tokens WHERE user_id = :user_id'
             );
@@ -275,11 +305,13 @@ class EmployeeController
             }
 
             error_log('Employee password reset error: ' . $e->getMessage());
-
             $this->respond(500, [
                 'success' => false,
                 'message' => 'Could not reset employee password'
             ]);
+        } finally {
+            $release = $this->conn->prepare('SELECT RELEASE_LOCK(:name)');
+            $release->execute([':name' => $lockName]);
         }
     }
 }

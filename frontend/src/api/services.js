@@ -93,6 +93,7 @@ export const login = (email, password) => run(
         businessId: business?.id ?? null,
         businessName: business?.business_name ?? null,
         businessType: business?.business_type ?? null,
+        mustChangePassword: Boolean(response.user?.must_change_password),
       },
     };
   }
@@ -254,26 +255,61 @@ export const createProduct = (product) => run(
 export const getInvoices = () => run(
   () => mock.invoices,
   async () => {
-    const data = await get(
-      businessPath(businessId(), 'invoices')
-    );
+    const data = await get(businessPath(businessId(), 'invoices'));
 
     return unwrap(data, 'invoices').map((invoice) => ({
       id: invoice.id,
       number: invoice.invoice_number,
-      customer: invoice.customer_id
-        ? `Customer #${invoice.customer_id}`
-        : 'Walk-in customer',
+      customer: invoice.customer_name || (
+        invoice.customer_id
+          ? `Customer #${invoice.customer_id}`
+          : 'Walk-in customer'
+      ),
       date: invoice.invoice_date,
+      dueDate: invoice.due_date,
       amount: Number(invoice.subtotal),
       total: Number(invoice.total_amount),
-      method: '—',
-      status: String(invoice.status).toLowerCase() === 'paid'
-        ? 'paid'
-        : 'pending',
+      paid: Number(invoice.amount_paid ?? 0),
+      balance: Number(
+        invoice.outstanding_amount ??
+        Math.max(
+          0,
+          Number(invoice.total_amount) -
+          Number(invoice.amount_paid ?? 0)
+        )
+      ),
+      status: String(
+        invoice.payment_status ?? invoice.status ?? 'UNPAID'
+      ).toLowerCase(),
     }));
   }
 );
+
+export const recordInvoicePayment = (invoiceId, payment) => post(
+  businessPath(
+    businessId(),
+    `invoices/${encodeURIComponent(invoiceId)}/payments`
+  ),
+  {
+    payment_method: payment.method,
+    amount: Number(payment.amount),
+    reference: payment.reference?.trim() || null,
+  }
+);
+
+export const getInvoicePayments = async (invoiceId) => {
+  const data = await get(
+    businessPath(
+      businessId(),
+      `invoices/${encodeURIComponent(invoiceId)}/payments`
+    )
+  );
+
+  return {
+    payments: unwrap(data, 'payments'),
+    summary: data.summary ?? null,
+  };
+};
 
 export const createInvoice = (form) => run(
   () => mock.addInvoice(form),
@@ -281,6 +317,7 @@ export const createInvoice = (form) => run(
     businessPath(businessId(), 'invoices'),
     {
       gst_type: form.gstType,
+      due_date: form.dueDate || null,
       items: [{
         product_id: Number(form.productId),
         quantity: Number(form.quantity),
@@ -318,15 +355,34 @@ export const createExpense = (expense) => run(
   )
 );
 
-export const getAttendance = () =>
-  Promise.reject(
-    new Error('Attendance API and database migration are not implemented yet.')
-  );
+export const getAttendance = (
+  date = new Date().toISOString().slice(0, 10)
+) => get(
+  businessPath(businessId(), 'attendance'),
+  { date }
+);
 
-export const checkIn = () =>
-  Promise.reject(
-    new Error('Attendance API and database migration are not implemented yet.')
-  );
+export const checkIn = (
+  date = new Date().toISOString().slice(0, 10)
+) => post(
+  businessPath(businessId(), 'attendance/check-in'),
+  { date }
+);
+
+export const checkOut = (
+  date = new Date().toISOString().slice(0, 10)
+) => post(
+  businessPath(businessId(), 'attendance/check-out'),
+  { date }
+);
+
+export const markAttendance = (record) =>
+  post(businessPath(businessId(), 'attendance/mark'), {
+    user_id: Number(record.userId),
+    date: record.date,
+    status: record.status,
+    notes: record.notes?.trim() || null,
+  });
 
 export const getReports = (period) => run(
   () => mock.reports(period),
@@ -339,7 +395,11 @@ export const getReports = (period) => run(
     const expenses = Number(data.expenses?.total ?? 0);
     const profit = Number(
       data.estimated_profit ??
-      (sales - expenses - Number(data.cost_of_goods_sold ?? 0))
+      (
+        sales -
+        expenses -
+        Number(data.cost_of_goods_sold ?? 0)
+      )
     );
 
     return [{
@@ -406,10 +466,57 @@ export const getRecommendations = () => run(
   }
 );
 
-export const askAssistant = async () => {
-  throw new Error(
-    'The business assistant endpoint is not implemented yet; no unsupported AI answer will be fabricated.'
+export const getAnomalies = () => run(
+  () => [],
+  async () => {
+    const data = await get(
+      businessPath(businessId(), 'analytics/anomalies')
+    );
+
+    return {
+      rows: unwrap(data, 'anomalies'),
+      method: data?.method ?? null,
+      note: data?.note ?? null,
+    };
+  }
+);
+
+export const askAssistant = async (question) => {
+  if (config.useMocks) {
+    throw new Error(
+      'Business Assistant requires live API mode. Set VITE_USE_MOCKS=false.'
+    );
+  }
+
+  const cleanQuestion = String(question ?? '').trim();
+
+  if (cleanQuestion.length < 3 || cleanQuestion.length > 1000) {
+    throw new Error(
+      'Enter a question between 3 and 1000 characters.'
+    );
+  }
+
+  const response = await api.post(
+    businessPath(businessId(), 'assistant/query'),
+    { question: cleanQuestion },
+    { timeout: 60000 }
   );
+
+  const data = normalizeResponse(response.data);
+  const answer = data?.answer ?? data?.result?.answer;
+
+  if (
+    !data?.success ||
+    typeof answer !== 'string' ||
+    !answer.trim()
+  ) {
+    throw new Error(
+      data?.message ||
+      'The Business Assistant returned an invalid response.'
+    );
+  }
+
+  return answer.trim();
 };
 
 export const exportSalesCsv = async (id = businessId()) => {
@@ -437,4 +544,113 @@ export const exportSalesCsv = async (id = businessId()) => {
   link.remove();
 
   window.URL.revokeObjectURL(url);
+};
+
+// Employee management API (Owner-only access is enforced by the backend).
+export const getEmployees = async () => {
+  const data = await get(
+    businessPath(businessId(), 'employees')
+  );
+
+  return unwrap(data, 'employees');
+};
+
+export const createEmployee = (employee) =>
+  post(
+    businessPath(businessId(), 'employees'),
+    employee
+  );
+
+// PROPOSED endpoint. Owner only. Returns { temporary_password } once.
+export const resetEmployeePassword = (id) =>
+  post(
+    businessPath(businessId(), `employees/${encodeURIComponent(id)}/reset-password`),
+    {}
+  );
+
+// PROPOSED endpoint. Any signed-in user, for their own account.
+export const changeMyPassword = (currentPassword, newPassword) =>
+  post(endpoints.changePassword, {
+    current_password: currentPassword,
+    new_password: newPassword,
+  });
+
+export const updateEmployee = (id, employee) =>
+  api.put(
+    businessPath(
+      businessId(),
+      `employees/${encodeURIComponent(id)}`
+    ),
+    employee
+  ).then((response) => normalizeResponse(response.data));
+
+export const importEmployees = (employees) =>
+  post(
+    businessPath(businessId(), 'employees/import'),
+    { employees }
+  );
+
+export const previewEmployeeXlsx = async (file) => {
+  const form = new FormData();
+  form.append('file', file);
+
+  const response = await api.post(
+    businessPath(businessId(), 'employees/preview-xlsx'),
+    form
+  );
+
+  const data = normalizeResponse(response.data);
+  return unwrap(data, 'employees');
+};
+
+// Product CSV/XLSX import API.
+export const previewProductImport = async (file) => {
+  const id = businessId();
+
+  if (!id) {
+    throw new Error(
+      'Business ID is missing. Please sign in again.'
+    );
+  }
+
+  const form = new FormData();
+  form.append('file', file);
+
+  const response = await api.post(
+    businessPath(id, 'products/preview-import'),
+    form
+  );
+
+  const data = normalizeResponse(response.data);
+
+  if (data?.success === false) {
+    throw new Error(
+      data.message || 'Product import preview failed.'
+    );
+  }
+
+  return unwrap(data, 'rows');
+};
+
+export const importProducts = async (rows) => {
+  const id = businessId();
+
+  if (!id) {
+    throw new Error(
+      'Business ID is missing. Please sign in again.'
+    );
+  }
+
+  const data = await post(
+    businessPath(id, 'products/import'),
+    { rows }
+  );
+
+  if (data?.success === false) {
+    throw new Error(
+      data.message || 'Product import failed.'
+    );
+  }
+
+  return data;
 };

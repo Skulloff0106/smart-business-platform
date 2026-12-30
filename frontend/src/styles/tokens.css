@@ -27,6 +27,9 @@
   --space-5: 24px;
   --space-6: 32px;
 
+  --control-border: #C9C3B5;
+  --line-measure: 72ch;
+
   --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-head: "Source Serif 4", Georgia, serif;
 }

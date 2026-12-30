@@ -117,6 +117,12 @@ export function AuthProvider({ children }) {
     });
   }
 
+  // Called after the user changes their password.
+  function clearMustChangePassword() {
+    const currentUser = JSON.parse(localStorage.getItem('sbp_user') || 'null');
+    if (currentUser) persist({ ...currentUser, mustChangePassword: false });
+  }
+
   async function logout() {
     try {
       await services.logout();
@@ -135,6 +141,7 @@ export function AuthProvider({ children }) {
         logout,
         setBusiness,
         refreshBusinessAccess,
+        clearMustChangePassword,
       }}
     >
       {children}

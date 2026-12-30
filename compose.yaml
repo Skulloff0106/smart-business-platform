@@ -1,14 +1,4 @@
-
 services:
-  frontend:
-    image: node:24
-    working_dir: /workspace
-    volumes:
-      - ./frontend:/workspace
-    ports:
-      - "5173:5173"
-    command: sleep infinity
-
   backend:
     build:
       context: ./backend
@@ -16,30 +6,81 @@ services:
     working_dir: /workspace
     volumes:
       - ./backend:/workspace
+      - ./secrets/tidb-ca.pem:/run/secrets/tidb-ca.pem:ro
     ports:
       - "8000:8000"
     command: php -S 0.0.0.0:8000 -t public public/index.php
+    environment:
+      APP_ENV: development
+      DB_HOST: ${DB_HOST:?Set DB_HOST in .env}
+      DB_PORT: ${DB_PORT:-4000}
+      DB_DATABASE: ${DB_DATABASE:-smart_business}
+      DB_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in .env}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      DB_SSL_CA: /run/secrets/tidb-ca.pem
+      AI_SERVICE_URL: http://ai-service:8001
+    depends_on:
+      ai-service:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - php
+        - -r
+        - "exit(@file_get_contents('http://127.0.0.1:8000/api/health') === false ? 1 : 0);"
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
 
   ai-service:
     image: python:3.13-slim
+    env_file:
+      - ./ai-service/.env
     working_dir: /workspace
     volumes:
       - ./ai-service:/workspace
     command: python3 -m app.main
-
-  mysql:
-    image: mysql:8.4
-    container_name: smart-business-mysql
-    restart: unless-stopped
-    environment:
-      MYSQL_ROOT_PASSWORD: RootPassword_ChangeMe123
-      MYSQL_DATABASE: smart_business
-      MYSQL_USER: smart_user
-      MYSQL_PASSWORD: SmartPassword_ChangeMe123
     ports:
-      - "3306:3306"
-    volumes:
-      - mysql_data:/var/lib/mysql
+      - "8001:8001"
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
 
-volumes:
-  mysql_data:
+  frontend:
+    image: node:24
+    working_dir: /workspace
+    volumes:
+      - ./frontend:/workspace
+    ports:
+      - "5173:5173"
+    command: sh -lc "npm ci && npm run dev -- --host 0.0.0.0"
+    environment:
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000/api}
+      VITE_AI_BASE_URL: ${VITE_AI_BASE_URL:-http://localhost:8001}
+      VITE_USE_MOCKS: ${VITE_USE_MOCKS:-false}
+    depends_on:
+      backend:
+        condition: service_healthy
+      ai-service:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:5173').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s

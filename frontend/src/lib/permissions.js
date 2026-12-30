@@ -7,6 +7,7 @@ export const NAV = [
   { feature: 'billing', label: 'Billing', to: '/billing' },
   { feature: 'expenses', label: 'Expenses', to: '/expenses' },
   { feature: 'attendance', label: 'Attendance', to: '/attendance' },
+  { feature: 'employees', label: 'Employees', to: '/employees' },
   { feature: 'ai', label: 'AI insights', to: '/ai' },
   { feature: 'reports', label: 'Reports', to: '/reports' },
 ];
@@ -31,6 +32,18 @@ const ROLE_FEATURES = {
     'attendance',
   ],
 };
+
+// Where each role lands after sign-in. Employees cannot open the dashboard.
+export const HOME_BY_ROLE = {
+  owner: '/dashboard',
+  manager: '/dashboard',
+  employee: '/attendance',
+};
+
+export function homeFor(role) {
+  const normalizedRole = String(role ?? '').trim().toLowerCase();
+  return HOME_BY_ROLE[normalizedRole] ?? '/dashboard';
+}
 
 export function canAccess(role, feature) {
   const normalizedRole = String(role ?? '')

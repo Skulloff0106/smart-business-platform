@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { config } from '../../config/env.js';
+import { homeFor } from '../../lib/permissions.js';
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -15,8 +16,14 @@ export default function LoginPage() {
     setError(null);
     setBusy(true);
     try {
-      const u = await login(form.email, form.password);
-      navigate(u.businessId ? '/dashboard' : '/onboarding', { replace: true });
+      // Emails are stored in lowercase, so match that here.
+      const u = await login(form.email.trim().toLowerCase(), form.password);
+      navigate(
+        u.mustChangePassword
+          ? '/account/password'
+          : u.businessId ? homeFor(u.role) : '/onboarding',
+        { replace: true }
+      );
     } catch (err) {
       setError(err.message);
     } finally {
