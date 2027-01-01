@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createEmployee, getEmployees, importEmployees, previewEmployeeXlsx, resetEmployeePassword, updateEmployee } from '../../api/services.js';
+import {
+  createEmployee,
+  getEmployees,
+  importEmployees,
+  previewEmployeeXlsx,
+  resetEmployeePassword,
+  updateEmployee,
+} from '../../api/services.js';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import Panel from '../../components/ui/Panel.jsx';
-import { createEmployee, getEmployees, importEmployees, previewEmployeeXlsx, updateEmployee } from '../../api/services.js';
-import PageHeader from '../../components/ui/PageHeader.jsx';
 import { Loading, EmptyState } from '../../components/ui/States.jsx';
 
 const blank = { name: '', email: '', role: 'Employee' };
@@ -49,8 +54,6 @@ export default function EmployeesPage(){
     const payload={name:form.name.trim(),email:form.email.trim().toLowerCase(),role:form.role};
     if(editing){await updateEmployee(editing.id,payload);setEditing(null);}
     else{const r=await createEmployee(payload);setCredentials([{name:r.employee.name,email:r.employee.email,password:r.temporary_password}]);}
-    if(editing){await updateEmployee(editing.id,form);setEditing(null);}
-    else{const r=await createEmployee(form);setCredentials([{name:r.employee.name,email:r.employee.email,password:r.temporary_password}]);}
     setForm(blank);await refresh();
   }catch(err){setError(err.message||'Could not save employee.');}finally{setSaving(false);}}
   function edit(e){setEditing(e);setForm({name:e.name,email:e.email,role:e.role});window.scrollTo({top:0,behavior:'smooth'});}

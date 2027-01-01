@@ -5,19 +5,22 @@ export const api = axios.create({ baseURL: config.apiBaseUrl, timeout: 15000 });
 export const aiApi = axios.create({ baseURL: config.aiBaseUrl, timeout: 30000 });
 
 const attachToken = (req) => {
-  const token = localStorage.getItem('sbp_token')?.trim();
+  const existing = req.headers?.get
+    ? req.headers.get('Authorization')
+    : (req.headers?.Authorization || req.headers?.authorization);
 
-  // Never send an empty "Bearer" header.
+  if (existing) return req;
+
+  const token = localStorage.getItem('sbp_token')?.trim();
   if (token) {
-    req.headers.Authorization = `Bearer ${token}`;
-  } else {
-    delete req.headers.Authorization;
+    if (req.headers?.set) req.headers.set('Authorization', `Bearer ${token}`);
+    else req.headers.Authorization = `Bearer ${token}`;
   }
 
   return req;
 };
+
 api.interceptors.request.use(attachToken);
-aiApi.interceptors.request.use(attachToken);
 
 // Extract a useful message from JSON responses, including PHP output
 // that contains a warning before the JSON body.

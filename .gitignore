@@ -1,20 +1,18 @@
 .env
-scripts/verify.sh
-secrets/tidb-ca.pem
-scripts/verify.ps1
-.env
 .env.*
 !.env.example
+scripts/verify.sh
+scripts/verify.ps1
+secrets/tidb-ca.pem
 
 **/__pycache__/
-*.py[cod/
+*.py[cod]
 
 node_modules/
 vendor/
 dist/
 build/
 
-*.sql
+/*.sql
 *.backup-*
 /secrets/
-*.ps1

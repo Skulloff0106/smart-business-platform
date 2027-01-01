@@ -62,7 +62,54 @@ const post = (path, body) =>
     normalizeResponse(response.data)
   );
 
+const put = (path, body) =>
+  api.put(path, body).then((response) =>
+    normalizeResponse(response.data)
+  );
+
+const remove = (path) =>
+  api.delete(path).then((response) =>
+    normalizeResponse(response.data)
+  );
+
 const unwrap = (data, key) => data?.[key] ?? [];
+
+const reportParams = (filters = {}) => ({
+  ...(filters.startDate ? { start_date: filters.startDate } : {}),
+  ...(filters.endDate ? { end_date: filters.endDate } : {}),
+});
+
+const downloadReportCsv = async (path, filename, filters = {}) => {
+  if (config.useMocks) {
+    throw new Error('CSV export requires the backend API.');
+  }
+
+  const id = businessId();
+
+  if (!id) {
+    throw new Error('Business ID is missing.');
+  }
+
+  const response = await api.get(
+    businessPath(id, path),
+    {
+      params: reportParams(filters),
+      responseType: 'blob',
+    }
+  );
+
+  const url = window.URL.createObjectURL(response.data);
+  const link = document.createElement('a');
+
+  link.href = url;
+  link.download = filename;
+
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+
+  window.URL.revokeObjectURL(url);
+};
 
 export const login = (email, password) => run(
   () => mock.mockLogin(email),
@@ -447,37 +494,6 @@ export const deleteExpense = (expenseId) =>
     )
   );
 
-// Attendance API.
-
-export const getAttendance = (
-  date = new Date().toISOString().slice(0, 10)
-) => get(
-  businessPath(businessId(), 'attendance'),
-  { date }
-);
-
-export const checkIn = (
-  date = new Date().toISOString().slice(0, 10)
-) => post(
-  businessPath(businessId(), 'attendance/check-in'),
-  { date }
-);
-
-export const checkOut = (
-  date = new Date().toISOString().slice(0, 10)
-) => post(
-  businessPath(businessId(), 'attendance/check-out'),
-  { date }
-);
-
-export const markAttendance = (record) =>
-  post(businessPath(businessId(), 'attendance/mark'), {
-    user_id: Number(record.userId),
-    date: record.date,
-    status: record.status,
-    notes: record.notes?.trim() || null,
-  });
-
 export const getReports = (period) => run(
   () => mock.reports(period),
   async () => {
@@ -507,6 +523,70 @@ export const getReports = (period) => run(
     }];
   }
 );
+
+export const getExpenseReport = (filters = {}) => run(
+  () => ({
+    summary: { total: 0, expense_count: 0 },
+    expenses: [],
+    by_category: [],
+    monthly_summary: [],
+  }),
+  () => get(
+    businessPath(businessId(), 'reports/expenses'),
+    reportParams(filters)
+  )
+);
+
+export const getInventoryValuation = () => run(
+  () => ({
+    summary: {
+      total_inventory_value: 0,
+      total_retail_value: 0,
+      product_count: 0,
+      low_stock_count: 0,
+    },
+    products: [],
+  }),
+  () => get(
+    businessPath(businessId(), 'reports/inventory-valuation')
+  )
+);
+
+export const getProductPerformance = (filters = {}) => run(
+  () => ({ products: [], count: 0 }),
+  () => get(
+    businessPath(businessId(), 'reports/product-performance'),
+    reportParams(filters)
+  )
+);
+
+// CSV exports.
+export const exportSalesCsv = (filters = {}) =>
+  downloadReportCsv(
+    'reports/sales/export',
+    'sales-report.csv',
+    filters
+  );
+
+export const exportExpensesCsv = (filters = {}) =>
+  downloadReportCsv(
+    'reports/expenses/export',
+    'expenses.csv',
+    filters
+  );
+
+export const exportInventoryValuationCsv = () =>
+  downloadReportCsv(
+    'reports/inventory-valuation/export',
+    'inventory-valuation.csv'
+  );
+
+export const exportProductPerformanceCsv = (filters = {}) =>
+  downloadReportCsv(
+    'reports/product-performance/export',
+    'product-performance.csv',
+    filters
+  );
 
 export const getPredictions = () => run(
   () => mock.predictions,
@@ -613,32 +693,7 @@ export const askAssistant = async (question) => {
   return answer.trim();
 };
 
-export const exportSalesCsv = async (id = businessId()) => {
-  if (config.useMocks) {
-    throw new Error('CSV export requires the backend API.');
-  }
 
-  if (!id) {
-    throw new Error('Business ID is missing.');
-  }
-
-  const response = await api.get(
-    businessPath(id, 'reports/sales/export'),
-    { responseType: 'blob' }
-  );
-
-  const url = window.URL.createObjectURL(response.data);
-  const link = document.createElement('a');
-
-  link.href = url;
-  link.download = 'sales-report.csv';
-
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-
-  window.URL.revokeObjectURL(url);
-};
 
 // Employee management API (Owner-only access is enforced by the backend).
 export const getEmployees = async () => {
