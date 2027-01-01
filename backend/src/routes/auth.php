@@ -5,8 +5,8 @@ ob_start();
 
 header('Content-Type: application/json; charset=utf-8');
 
-require_once __DIR__ . '/../controllers/AuthController.php';
-require_once __DIR__ . '/../middleware/AuthMiddleware.php';
+require_once __DIR__ . '/../Controllers/AuthController.php';
+require_once __DIR__ . '/../Middleware/AuthMiddleware.php';
 
 $authController = new AuthController();
 
