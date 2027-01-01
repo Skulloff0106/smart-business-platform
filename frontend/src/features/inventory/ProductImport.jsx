@@ -1,20 +1,6 @@
-
 import { useState } from 'react';
 import Panel from '../../components/ui/Panel.jsx';
-import {
-  previewProductImport,
-  importProducts,
-} from '../../api/services.js';
-
-const columns = [
-  'product_name',
-  'sku',
-  'category',
-  'cost_price',
-  'selling_price',
-  'opening_stock',
-  'reorder_level',
-];
+import { previewProductImport, importProducts } from '../../api/services.js';
 
 const columns = [
   'product_name',
