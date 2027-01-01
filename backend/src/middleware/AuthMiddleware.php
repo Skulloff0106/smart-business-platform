@@ -7,12 +7,13 @@ class AuthMiddleware
     public static function authenticate()
     {
         $headers = function_exists('getallheaders')
-            ? getallheaders()
+            ? array_change_key_case(getallheaders(), CASE_LOWER)
             : [];
 
-        $authHeader = $headers['Authorization']
-            ?? $headers['authorization']
-            ?? ($_SERVER['HTTP_AUTHORIZATION'] ?? '');
+        $authHeader = $headers['authorization']
+            ?? $_SERVER['HTTP_AUTHORIZATION']
+            ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION']
+            ?? '';
 
         if (!preg_match('/^Bearer\s+(\S+)$/i', $authHeader, $matches)) {
             http_response_code(401);
