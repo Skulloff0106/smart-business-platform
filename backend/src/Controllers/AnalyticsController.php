@@ -243,7 +243,7 @@ class AnalyticsController
             ]);
 
             $response = @file_get_contents(
-                "http://ai-service:8001/forecast",
+                rtrim(getenv('AI_SERVICE_URL') ?: 'http://ai-service:8001', '/') . '/forecast',
                 false,
                 $context
             );
@@ -371,7 +371,7 @@ class AnalyticsController
             ]);
 
             $response = @file_get_contents(
-                'http://ai-service:8001/anomalies',
+                rtrim(getenv('AI_SERVICE_URL') ?: 'http://ai-service:8001', '/') . '/anomalies',
                 false,
                 $context
             );
