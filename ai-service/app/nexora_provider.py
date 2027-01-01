@@ -1,4 +1,4 @@
-﻿"""NVIDIA chat completion adapter."""
+"""NVIDIA chat completion adapter."""
 import json
 import logging
 import os
@@ -126,5 +126,4 @@ def answer_question(question, context):
             type(exc).__name__,
             str(exc)[:300]
         )
-        raise ProviderError("Provider request failed") from exc
         raise ProviderError("Provider request failed") from exc

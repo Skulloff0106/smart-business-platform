@@ -1,4 +1,5 @@
-# Development-only overrides. Keep compose.yaml and its named mysql_data volume.
+# Development-only overrides for running with a local MySQL database instead of TiDB Cloud.
+# Usage: docker compose -f compose.yaml -f compose.dev.yaml up --build
 services:
   frontend:
     init: true
@@ -31,6 +32,7 @@ services:
       DB_DATABASE: ${MYSQL_DATABASE:-smart_business}
       DB_USERNAME: ${MYSQL_USER:-smart_user}
       DB_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      DB_SSL_CA: ""
     depends_on:
       mysql:
         condition: service_healthy
@@ -42,7 +44,9 @@ services:
       start_period: 10s
 
   ai-service:
-    image: python:3.13-slim
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
     init: true
     restart: unless-stopped
     working_dir: /workspace
@@ -59,6 +63,10 @@ services:
       start_period: 30s
 
   mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    volumes:
+      - mysql_data:/var/lib/mysql
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-smart_business}
@@ -70,3 +78,6 @@ services:
       timeout: 5s
       retries: 12
       start_period: 30s
+
+volumes:
+  mysql_data:

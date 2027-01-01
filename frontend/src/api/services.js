@@ -110,8 +110,6 @@ const downloadReportCsv = async (path, filename, filters = {}) => {
   window.URL.revokeObjectURL(url);
 };
 
-// Authentication.
-
 export const login = (email, password) => run(
   () => mock.mockLogin(email),
   async () => {
@@ -481,43 +479,7 @@ export const deleteExpense = (expenseId) =>
     )
   );
 
-// Attendance.
-
-export const getAttendance = (
-  date = new Date().toISOString().slice(0, 10)
-) => get(
-  businessPath(businessId(), 'attendance'),
-  { date }
-);
-
-export const checkIn = (
-  date = new Date().toISOString().slice(0, 10)
-) => post(
-  businessPath(businessId(), 'attendance/check-in'),
-  { date }
-);
-
-export const checkOut = (
-  date = new Date().toISOString().slice(0, 10)
-) => post(
-  businessPath(businessId(), 'attendance/check-out'),
-  { date }
-);
-
-export const markAttendance = (record) =>
-  post(
-    businessPath(businessId(), 'attendance/mark'),
-    {
-      user_id: Number(record.userId),
-      date: record.date,
-      status: record.status,
-      notes: record.notes?.trim() || null,
-    }
-  );
-
-// Reports.
-
-export const getReports = (period, filters = {}) => run(
+export const getReports = (period) => run(
   () => mock.reports(period),
   async () => {
     const data = await get(
@@ -586,7 +548,6 @@ export const getProductPerformance = (filters = {}) => run(
 );
 
 // CSV exports.
-
 export const exportSalesCsv = (filters = {}) =>
   downloadReportCsv(
     'reports/sales/export',
@@ -613,8 +574,6 @@ export const exportProductPerformanceCsv = (filters = {}) =>
     'product-performance.csv',
     filters
   );
-
-// AI analytics.
 
 export const getPredictions = () => run(
   () => mock.predictions,
@@ -721,8 +680,9 @@ export const askAssistant = async (question) => {
   return answer.trim();
 };
 
-// Employee management.
 
+
+// Employee management API (Owner-only access is enforced by the backend).
 export const getEmployees = async () => {
   const data = await get(
     businessPath(businessId(), 'employees')

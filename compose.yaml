@@ -35,9 +35,12 @@ services:
       start_period: 10s
 
   ai-service:
-    image: python:3.13-slim
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
     env_file:
-      - ./ai-service/.env
+      - path: ./ai-service/.env
+        required: false
     working_dir: /workspace
     volumes:
       - ./ai-service:/workspace

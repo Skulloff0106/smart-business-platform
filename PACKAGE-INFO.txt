@@ -1,0 +1,8 @@
+NEXORA SOURCE PACKAGE
+Generated: 2027-01-01 18:55:17
+Original project: C:\Users\Miti Shah\Downloads\cp\smart-business-platform
+Files copied: 155
+Files excluded: 5965
+
+This package excludes Git history, dependencies, build output,
+local environment secrets, database files and temporary files.

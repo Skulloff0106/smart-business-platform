@@ -16,6 +16,16 @@ const columns = [
   'reorder_level',
 ];
 
+const columns = [
+  'product_name',
+  'sku',
+  'category',
+  'cost_price',
+  'selling_price',
+  'opening_stock',
+  'reorder_level',
+];
+
 export default function ProductImport({ onImported }) {
   const [rows, setRows] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -23,12 +33,14 @@ export default function ProductImport({ onImported }) {
   const [error, setError] = useState('');
 
   function template() {
-    const csv = [
-      columns.join(','),
-      'Example product,SKU-001,General,100,150,10,5',
-    ].join('\n');
+    const blob = new Blob(
+      [
+        columns.join(',') +
+          '\\nExample product,SKU-001,General,100,150,10,5\\n',
+      ],
+      { type: 'text/csv' }
+    );
 
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
 
@@ -51,8 +63,7 @@ export default function ProductImport({ onImported }) {
     setBusy(true);
 
     try {
-      const result = await previewProductImport(file);
-      setRows(result);
+      setRows(await previewProductImport(file));
     } catch (err) {
       setError(err.message || 'Preview failed.');
     } finally {
@@ -61,8 +72,6 @@ export default function ProductImport({ onImported }) {
   }
 
   async function save() {
-    if (!rows.length || busy) return;
-
     setBusy(true);
     setError('');
     setMessage('');
@@ -74,7 +83,7 @@ export default function ProductImport({ onImported }) {
       setRows([]);
 
       if (onImported) {
-        await onImported();
+        onImported();
       }
     } catch (err) {
       setError(err.message || 'Import failed.');
@@ -93,7 +102,6 @@ export default function ProductImport({ onImported }) {
 
         <div>
           <p className="section-label">Expected columns</p>
-
           <div className="code-list">
             {columns.map((column) => (
               <code key={column}>{column}</code>
@@ -105,7 +113,6 @@ export default function ProductImport({ onImported }) {
           <button
             type="button"
             className="btn"
-            disabled={busy}
             onClick={template}
           >
             Download CSV template
@@ -124,7 +131,7 @@ export default function ProductImport({ onImported }) {
 
         {busy && rows.length === 0 && (
           <p className="muted" role="status">
-            Reading file…
+            Reading file...
           </p>
         )}
 
@@ -134,9 +141,7 @@ export default function ProductImport({ onImported }) {
           </div>
         )}
 
-        {message && (
-          <p role="status">{message}</p>
-        )}
+        {message && <p role="status">{message}</p>}
 
         {rows.length > 0 && (
           <>
@@ -158,9 +163,7 @@ export default function ProductImport({ onImported }) {
                   {rows.map((row, index) => (
                     <tr key={index}>
                       {columns.map((column) => (
-                        <td key={column}>
-                          {row[column] ?? ''}
-                        </td>
+                        <td key={column}>{row[column] || ''}</td>
                       ))}
                     </tr>
                   ))}
@@ -184,7 +187,7 @@ export default function ProductImport({ onImported }) {
                 disabled={busy}
                 onClick={save}
               >
-                {busy ? 'Importing…' : 'Confirm import'}
+                {busy ? 'Importing...' : 'Confirm import'}
               </button>
             </div>
           </>

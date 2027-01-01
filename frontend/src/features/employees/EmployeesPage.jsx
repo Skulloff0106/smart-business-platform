@@ -98,10 +98,38 @@ function validate(rows) {
   });
 }
 
-export default function EmployeesPage() {
-  const [employees, setEmployees] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+export default function EmployeesPage(){
+  const [employees,setEmployees]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState('');
+  const [form,setForm]=useState(blank),[editing,setEditing]=useState(null),[saving,setSaving]=useState(false);
+  const [rows,setRows]=useState([]),[importing,setImporting]=useState(false),[report,setReport]=useState(null),[credentials,setCredentials]=useState([]);
+  const fileRef=useRef(null);
+  const [resetting,setResetting]=useState(null);
+  // Owner-only. The new temporary password is shown once in the credentials panel.
+  async function resetPassword(e){if(!window.confirm(`Reset the password for ${e.name}? Their current password will stop working.`))return;setError('');setResetting(e.id);try{const r=await resetEmployeePassword(e.id);setCredentials([{name:e.name,email:e.email,password:r.temporary_password}]);}catch(err){setError(err.message||'Could not reset password.');}finally{setResetting(null);}}
+  async function refresh(){setLoading(true);try{setEmployees(await getEmployees());setError('');}catch(e){setError(e.message||'Could not load employees.');}finally{setLoading(false);}}
+  useEffect(()=>{refresh();},[]);
+  const checked=useMemo(()=>validate(rows),[rows]), invalid=checked.filter(r=>r._issue).length;
+  async function submit(e){e.preventDefault();setSaving(true);setError('');try{
+    const payload={name:form.name.trim(),email:form.email.trim().toLowerCase(),role:form.role};
+    if(editing){await updateEmployee(editing.id,payload);setEditing(null);}
+    else{const r=await createEmployee(payload);setCredentials([{name:r.employee.name,email:r.employee.email,password:r.temporary_password}]);}
+    setForm(blank);await refresh();
+  }catch(err){setError(err.message||'Could not save employee.');}finally{setSaving(false);}}
+  function edit(e){setEditing(e);setForm({name:e.name,email:e.email,role:e.role});window.scrollTo({top:0,behavior:'smooth'});}
+  async function selectFile(file){setError('');setRows([]);setReport(null);setCredentials([]);if(!file)return;try{
+    if(file.name.toLowerCase().endsWith('.csv'))setRows(parseCsv(await file.text()));
+    else if(file.name.toLowerCase().endsWith('.xlsx'))setRows(await previewEmployeeXlsx(file));
+    else throw new Error('Choose a .csv or .xlsx file.');
+  }catch(e){setError(e.message||'Could not read import file.');}}
+  async function runImport(){if(invalid||!checked.length)return;setImporting(true);setError('');try{
+    const r=await importEmployees(checked.map(({name,email,role})=>({name,email,role})));
+    setReport(r);setCredentials(r.results.filter(x=>x.status==='created').map(x=>({name:x.name,email:x.email,password:x.temporary_password})));
+    setRows([]);if(fileRef.current)fileRef.current.value='';await refresh();
+  }catch(e){setError(e.message||'Import failed.');}finally{setImporting(false);}}
+  function downloadReport(){if(!report)return;const cols=['row','name','email','role','status','message'];const csv=[cols.join(','),...report.results.map(r=>cols.map(k=>`"${String(r[k]??'').replaceAll('"','""')}"`).join(','))].join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='nexora-employee-import-report.csv';a.click();URL.revokeObjectURL(url);}
+  return <>
+    <PageHeader title="Employee management" description="Create login accounts, manage team roles, and import employees."/>
+    {error&&<div className="alert" role="alert">{error}</div>}
 
   const [form, setForm] = useState(blank);
   const [editing, setEditing] = useState(null);

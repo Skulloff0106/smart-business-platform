@@ -15,45 +15,22 @@ export const aiApi = axios.create({
 // Attach the stored token only when the request
 // does not already contain an Authorization header.
 const attachToken = (req) => {
-  const url = String(req.url ?? '');
+  const existing = req.headers?.get
+    ? req.headers.get('Authorization')
+    : (req.headers?.Authorization || req.headers?.authorization);
 
-  // Login and registration must not use an old token.
-  if (
-    url === '/login' ||
-    url.endsWith('/login') ||
-    url === '/register' ||
-    url.endsWith('/register')
-  ) {
-    return req;
-  }
+  if (existing) return req;
 
-  const existingAuthorization =
-    req.headers?.Authorization ??
-    req.headers?.authorization;
-
-  // Preserve an explicitly supplied token.
-  if (existingAuthorization) {
-    return req;
-  }
-
-  const token = localStorage.getItem('sbp_token');
-
+  const token = localStorage.getItem('sbp_token')?.trim();
   if (token) {
-    if (typeof req.headers?.set === 'function') {
-      req.headers.set('Authorization', `Bearer ${token}`);
-    } else {
-      req.headers = {
-        ...req.headers,
-        Authorization: `Bearer ${token}`,
-      };
-    }
+    if (req.headers?.set) req.headers.set('Authorization', `Bearer ${token}`);
+    else req.headers.Authorization = `Bearer ${token}`;
   }
 
   return req;
 };
 
 api.interceptors.request.use(attachToken);
-aiApi.interceptors.request.use(attachToken);
 
 // Return readable backend error messages.
 const toMessage = (err) => {
@@ -71,7 +48,5 @@ api.interceptors.response.use(
   toMessage
 );
 
-aiApi.interceptors.response.use(
-  (response) => response,
-  toMessage
-);
+api.interceptors.response.use((response) => response, toMessage);
+aiApi.interceptors.response.use((response) => response, toMessage);
